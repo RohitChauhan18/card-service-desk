@@ -1,0 +1,21 @@
+{
+  "conditions": "Local FastAPI, warm retrieval cache, two read-only questions, 12 requests per run. Account latency and periodic timeout are simulated.",
+  "runs": [
+    {
+      "workers": 1,
+      "successful_requests": 12,
+      "elapsed_s": 5.43,
+      "requests_per_s": 2.21,
+      "p50_ms": 417.12,
+      "p95_ms": 820.6
+    },
+    {
+      "workers": 4,
+      "successful_requests": 12,
+      "elapsed_s": 1.65,
+      "requests_per_s": 7.27,
+      "p50_ms": 427.93,
+      "p95_ms": 810.24
+    }
+  ]
+}

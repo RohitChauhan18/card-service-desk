@@ -1,0 +1,293 @@
+{
+  "model": "Qwen2.5-0.5B-Instruct Q2_K via llama.cpp",
+  "turns": [
+    {
+      "question": "What is the foreign currency markup?",
+      "response": {
+        "outcome": "answer",
+        "message": "",
+        "claims": [
+          {
+            "text": "The foreign currency markup is 3.5%.",
+            "citations": [
+              "POL-FEE-007:L11"
+            ]
+          }
+        ],
+        "sources": {
+          "POL-FEE-007:L11": {
+            "kind": "policy",
+            "excerpt": "| Foreign currency markup | 3.5% |",
+            "version": "Version 5.1"
+          }
+        },
+        "service_request": null
+      },
+      "trace": {
+        "trace_id": "b1e06efa85724f7ca8d03c4083c43cfa",
+        "prompt_version": "card-intent-v3",
+        "events": [
+          {
+            "stage": "get_account_state",
+            "latency_ms": 400.66
+          },
+          {
+            "stage": "retrieval",
+            "passages": [
+              "POL-FEE-007:L11",
+              "POL-CRD-002:L9",
+              "POL-SVC-005:L10",
+              "POL-CON-004:L5",
+              "POL-KYC-008:L8",
+              "POL-CRD-001:L9",
+              "POL-CON-004:L12",
+              "POL-CRD-001:L19",
+              "POL-GOV-009:L5",
+              "POL-SVC-005:L11",
+              "POL-CRD-001:L24",
+              "POL-CRD-003:L9"
+            ],
+            "keyword_matches": [
+              "POL-FEE-007:L11",
+              "POL-CRD-002:L9",
+              "POL-SVC-005:L10",
+              "POL-CON-004:L5",
+              "POL-KYC-008:L8",
+              "POL-CRD-001:L9",
+              "POL-CON-004:L12",
+              "POL-CRD-001:L19",
+              "POL-GOV-009:L5",
+              "POL-SVC-005:L11",
+              "POL-CRD-001:L24",
+              "POL-CRD-003:L9",
+              "POL-CON-004:L7",
+              "POL-SVC-005:L8",
+              "POL-CON-004:L8",
+              "POL-CRD-002:L4"
+            ],
+            "semantic_matches": [
+              "POL-FEE-007:L11"
+            ],
+            "embedding": "concept",
+            "rejected_documents": [
+              "POL-OPS-012"
+            ],
+            "latency_ms": 0.0
+          },
+          {
+            "stage": "classification",
+            "engine": "openai",
+            "intent": "foreign",
+            "latency_ms": 114.56
+          }
+        ],
+        "input_tokens": 101,
+        "output_tokens": 2,
+        "outcome": "answer",
+        "latency_ms": 519.39
+      },
+      "topic": null,
+      "action_id": "2604a4c9-a8db-42d4-b612-951799ee7485",
+      "id": "2604a4c9-a8db-42d4-b612-951799ee7485",
+      "previous_topic": null,
+      "client_latency_ms": 550.22
+    },
+    {
+      "question": "Was my annual fee waived?",
+      "response": {
+        "outcome": "answer",
+        "message": "",
+        "claims": [
+          {
+            "text": "Your Signature card-year spend of INR 162,000 is below the INR 400,000 annual-fee waiver threshold.",
+            "citations": [
+              "POL-FEE-007:L7",
+              "get_account_state:card_year_spend",
+              "get_account_state:card_product"
+            ]
+          }
+        ],
+        "sources": {
+          "POL-FEE-007:L7": {
+            "kind": "policy",
+            "excerpt": "| Annual card fee, Signature | Waived on spend of 4,00,000 in the card year |",
+            "version": "Version 5.1"
+          },
+          "get_account_state:card_year_spend": {
+            "kind": "tool",
+            "field": "card_year_spend",
+            "value": 162000
+          },
+          "get_account_state:card_product": {
+            "kind": "tool",
+            "field": "card_product",
+            "value": "Signature"
+          }
+        },
+        "service_request": null
+      },
+      "trace": {
+        "trace_id": "5ee7721937ab4eae8a6b293c158cb61c",
+        "prompt_version": "card-intent-v3",
+        "events": [
+          {
+            "stage": "get_account_state",
+            "latency_ms": 401.77
+          },
+          {
+            "stage": "retrieval",
+            "passages": [
+              "POL-FEE-007:L6",
+              "POL-FEE-007:L7",
+              "POL-CRD-002:L10",
+              "POL-GOV-009:L10",
+              "POL-FEE-007:L4",
+              "POL-FEE-007:L11",
+              "POL-FEE-007:L15",
+              "POL-FEE-007:L9",
+              "POL-FEE-007:L8",
+              "POL-FEE-007:L12",
+              "POL-FEE-007:L10",
+              "POL-FEE-007:L14"
+            ],
+            "keyword_matches": [
+              "POL-FEE-007:L7",
+              "POL-FEE-007:L6",
+              "POL-GOV-009:L10",
+              "POL-FEE-007:L4",
+              "POL-FEE-007:L11",
+              "POL-FEE-007:L15",
+              "POL-FEE-007:L9",
+              "POL-FEE-007:L8",
+              "POL-FEE-007:L12",
+              "POL-FEE-007:L10",
+              "POL-FEE-007:L14"
+            ],
+            "semantic_matches": [
+              "POL-FEE-007:L6",
+              "POL-FEE-007:L7",
+              "POL-CRD-002:L10"
+            ],
+            "embedding": "concept",
+            "rejected_documents": [
+              "POL-OPS-012"
+            ],
+            "latency_ms": 0.01
+          },
+          {
+            "stage": "classification",
+            "engine": "openai",
+            "intent": "annual",
+            "latency_ms": 105.44
+          }
+        ],
+        "input_tokens": 100,
+        "output_tokens": 2,
+        "outcome": "answer",
+        "latency_ms": 512.05
+      },
+      "topic": "annual",
+      "action_id": "6b182afa-3e62-4619-9d23-27a3a69210fd",
+      "id": "6b182afa-3e62-4619-9d23-27a3a69210fd",
+      "previous_topic": null,
+      "client_latency_ms": 534.31
+    }
+  ],
+  "simulated_outage": {
+    "response": {
+      "outcome": "answer",
+      "message": "",
+      "claims": [
+        {
+          "text": "The foreign currency markup is 3.5%.",
+          "citations": [
+            "POL-FEE-007:L11"
+          ]
+        }
+      ],
+      "sources": {
+        "POL-FEE-007:L11": {
+          "kind": "policy",
+          "excerpt": "| Foreign currency markup | 3.5% |",
+          "version": "Version 5.1"
+        }
+      },
+      "service_request": null
+    },
+    "trace": {
+      "trace_id": "f82a23bff5a04df39c0a3180491005a8",
+      "prompt_version": "card-intent-v3",
+      "events": [
+        {
+          "stage": "get_account_state",
+          "latency_ms": 400.21
+        },
+        {
+          "stage": "retrieval",
+          "passages": [
+            "POL-FEE-007:L11",
+            "POL-CRD-002:L9",
+            "POL-SVC-005:L10",
+            "POL-CON-004:L5",
+            "POL-KYC-008:L8",
+            "POL-CRD-001:L9",
+            "POL-CON-004:L12",
+            "POL-CRD-001:L19",
+            "POL-GOV-009:L5",
+            "POL-SVC-005:L11",
+            "POL-CRD-001:L24",
+            "POL-CRD-003:L9"
+          ],
+          "keyword_matches": [
+            "POL-FEE-007:L11",
+            "POL-CRD-002:L9",
+            "POL-SVC-005:L10",
+            "POL-CON-004:L5",
+            "POL-KYC-008:L8",
+            "POL-CRD-001:L9",
+            "POL-CON-004:L12",
+            "POL-CRD-001:L19",
+            "POL-GOV-009:L5",
+            "POL-SVC-005:L11",
+            "POL-CRD-001:L24",
+            "POL-CRD-003:L9",
+            "POL-CON-004:L7",
+            "POL-SVC-005:L8",
+            "POL-CON-004:L8",
+            "POL-CRD-002:L4"
+          ],
+          "semantic_matches": [
+            "POL-FEE-007:L11"
+          ],
+          "embedding": "concept",
+          "rejected_documents": [
+            "POL-OPS-012"
+          ],
+          "latency_ms": 0.01
+        },
+        {
+          "stage": "classification",
+          "engine": "rules_fallback",
+          "intent": "foreign",
+          "latency_ms": 0.08,
+          "error": "PrimaryModelUnavailableOrInvalid"
+        }
+      ],
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "outcome": "answer",
+      "latency_ms": 404.26
+    },
+    "topic": null,
+    "action_id": "680ffe50-3e8a-4128-bcb0-a3299bc6640e",
+    "client_latency_ms": 407.18
+  },
+  "conversation_cost": {
+    "input_tokens": 201,
+    "output_tokens": 4,
+    "input_usd_per_million": 0,
+    "output_usd_per_million": 0,
+    "estimated_provider_usd": 0.0,
+    "note": "Zero rates apply to the locally hosted model. Host compute is separate."
+  }
+}

@@ -1,0 +1,2 @@
+/02_GenAI_LLM_Engineer/data/** -text
+/02_GenAI_LLM_Engineer/data/eval_seed.csv whitespace=cr-at-eol

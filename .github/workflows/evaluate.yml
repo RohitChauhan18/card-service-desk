@@ -1,0 +1,31 @@
+name: Banking agent evaluation
+on: [push, pull_request]
+jobs:
+  evaluate:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: 02_GenAI_LLM_Engineer
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: 02_GenAI_LLM_Engineer/requirements.txt
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: '11.25.0'
+      - run: pnpm --dir frontend install --frozen-lockfile
+      - run: pnpm --dir frontend build
+      - run: python -m pip install -r requirements.txt
+      - run: python -m unittest discover -s tests
+      - run: python evaluate.py --out ci-results
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: banking-evaluation
+          path: 02_GenAI_LLM_Engineer/ci-results/

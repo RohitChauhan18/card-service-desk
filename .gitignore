@@ -1,0 +1,16 @@
+__pycache__/
+*.py[cod]
+*.sqlite
+*.sqlite-*
+trace.jsonl
+ci-results/
+/.venv/
+/.uv-cache/
+.banking-runtime/
+.env
+node_modules/
+.pnpm-store/
+/02_GenAI_LLM_Engineer/frontend/dist/
+/02_GenAI_LLM_Engineer.zip
+/GenAI_LLM_Engineer_Brief.pdf
+/02_GenAI_LLM_Engineer/BRIEF_GenAI_LLM_Engineer.docx

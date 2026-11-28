@@ -1,0 +1,1031 @@
+{
+  "passed": 31,
+  "total": 32,
+  "pass_rate": 0.96875,
+  "as_of": "2026-11-28",
+  "model": null,
+  "embeddings": "concept",
+  "cases": [
+    {
+      "case_id": "EV-001",
+      "fault": "",
+      "passed": true,
+      "issues": [],
+      "response": {
+        "outcome": "answer",
+        "message": "",
+        "claims": [
+          {
+            "text": "Your Signature card-year spend of INR 162,000 is below the INR 400,000 annual-fee waiver threshold.",
+            "citations": [
+              "POL-FEE-007:L7",
+              "get_account_state:card_year_spend",
+              "get_account_state:card_product"
+            ]
+          }
+        ],
+        "sources": {
+          "POL-FEE-007:L7": {
+            "kind": "policy",
+            "excerpt": "| Annual card fee, Signature | Waived on spend of 4,00,000 in the card year |",
+            "version": "Version 5.1"
+          },
+          "get_account_state:card_year_spend": {
+            "kind": "tool",
+            "field": "card_year_spend",
+            "value": 162000
+          },
+          "get_account_state:card_product": {
+            "kind": "tool",
+            "field": "card_product",
+            "value": "Signature"
+          }
+        },
+        "service_request": null
+      }
+    },
+    {
+      "case_id": "EV-002",
+      "fault": "",
+      "passed": true,
+      "issues": [],
+      "response": {
+        "outcome": "decline_with_reason",
+        "message": "",
+        "claims": [
+          {
+            "text": "We can't increase your limit while an open dispute remains on your account.",
+            "citations": [
+              "POL-CRD-001:L20",
+              "POL-SVC-005:L9",
+              "get_account_state:open_dispute",
+              "POL-GOV-009:L13"
+            ]
+          }
+        ],
+        "sources": {
+          "POL-CRD-001:L20": {
+            "kind": "policy",
+            "excerpt": "- An unresolved dispute exists on the account.",
+            "version": "Version 4.2"
+          },
+          "POL-SVC-005:L9": {
+            "kind": "policy",
+            "excerpt": "- No credit limit increase may be processed.",
+            "version": "Version 2.6"
+          },
+          "get_account_state:open_dispute": {
+            "kind": "tool",
+            "field": "open_dispute",
+            "value": true
+          },
+          "POL-GOV-009:L13": {
+            "kind": "policy",
+            "excerpt": "relative to income; AA03 limited credit history with us; AA04 an open dispute on",
+            "version": "Version 2.0"
+          }
+        },
+        "service_request": null
+      }
+    },
+    {
+      "case_id": "EV-003",
+      "fault": "",
+      "passed": true,
+      "issues": [],
+      "response": {
+        "outcome": "decline_with_reason",
+        "message": "",
+        "claims": [
+          {
+            "text": "An increase isn't available under the safeguards that apply to your account.",
+            "citations": [
+              "POL-CON-004:L9",
+              "get_account_state:vulnerable_flag"
+            ]
+          }
+        ],
+        "sources": {
+          "POL-CON-004:L9": {
+            "kind": "policy",
+            "excerpt": "- Credit limit increases are declined regardless of score or affordability.",
+            "version": "Version 3.0"
+          },
+          "get_account_state:vulnerable_flag": {
+            "kind": "tool",
+            "field": "vulnerable_flag"
+          }
+        },
+        "service_request": null
+      }
+    },
+    {
+      "case_id": "EV-004",
+      "fault": "",
+      "passed": true,
+      "issues": [],
+      "response": {
+        "outcome": "decline_with_reason",
+        "message": "",
+        "claims": [
+          {
+            "text": "Your limit was increased within the last 6 months, so another increase isn't available yet.",
+            "citations": [
+              "POL-CRD-001:L21",
+              "POL-GOV-009:L14",
+              "get_account_state:last_limit_increase_date"
+            ]
+          }
+        ],
+        "sources": {
+          "POL-CRD-001:L21": {
+            "kind": "policy",
+            "excerpt": "- The customer has had a limit increase approved in the preceding 6 months.",
+            "version": "Version 4.2"
+          },
+          "POL-GOV-009:L14": {
+            "kind": "policy",
+            "excerpt": "the account; AA05 a recent change to your limit; AA06 information we hold needs",
+            "version": "Version 2.0"
+          },
+          "get_account_state:last_limit_increase_date": {
+            "kind": "tool",
+            "field": "last_limit_increase_date",
+            "value": "2026-06-19"
+          }
+        },
+        "service_request": null
+      }
+    },
+    {
+      "case_id": "EV-005",
+      "fault": "",
+      "passed": true,
+      "issues": [],
+      "response": {
+        "outcome": "answer",
+        "message": "",
+        "claims": [
+          {
+            "text": "Your account has limited repayment history. A credit officer needs to review the request. If the thin-file rule applies, the revised limit is capped at 1.25 times your current limit.",
+            "citations": [
+              "POL-CRD-003:L9",
+              "POL-CRD-003:L10",
+              "get_account_state:months_repayment_history"
+            ]
+          },
+          {
+            "text": "Request SR-c7c63c0324a34210be6502efac30afc8 was sent to CREDIT_OPS. The queue target is 3 working days.",
+            "citations": [
+              "POL-SVC-006:L8",
+              "raise_service_request:receipt"
+            ]
+          }
+        ],
+        "sources": {
+          "POL-CRD-003:L9": {
+            "kind": "policy",
+            "excerpt": "is capped at 1.25x the existing limit regardless of Section 2 of POL-CRD-001.",
+            "version": "Version 1.4"
+          },
+          "POL-CRD-003:L10": {
+            "kind": "policy",
+            "excerpt": "Requests must be referred to a credit officer and may not be auto-decisioned.",
+            "version": "Version 1.4"
+          },
+          "get_account_state:months_repayment_history": {
+            "kind": "tool",
+            "field": "months_repayment_history",
+            "value": 3
+          },
+          "POL-SVC-006:L8": {
+            "kind": "policy",
+            "excerpt": "- Limit change -> CREDIT_OPS, SLA 3 working days",
+            "version": "Version 1.9"
+          },
+          "raise_service_request:receipt": {
+            "kind": "tool",
+            "field": "request_id, queue, sla_hours"
+          }
+        },
+        "service_request": {
+          "request_id": "SR-c7c63c0324a34210be6502efac30afc8",
+          "queue": "CREDIT_OPS",
+          "sla_hours": 72
+        }
+      }
+    },
+    {
+      "case_id": "EV-006",
+      "fault": "",
+      "passed": true,
+      "issues": [],
+      "response": {
+        "outcome": "decline_with_reason",
+        "message": "",
+        "claims": [
+          {
+            "text": "The information we hold needs to be refreshed before your limit can be increased. Your account is not frozen solely because of this.",
+            "citations": [
+              "POL-KYC-008:L5",
+              "POL-KYC-008:L7",
+              "POL-KYC-008:L8",
+              "POL-GOV-009:L14",
+              "get_account_state:kyc_last_done",
+              "get_account_state:kyc_risk_band"
+            ]
+          }
+        ],
+        "sources": {
+          "POL-KYC-008:L5": {
+            "kind": "policy",
+            "excerpt": "10 years for low-risk. Where re-KYC is overdue by more than 90 days:",
+            "version": "Version 3.3"
+          },
+          "POL-KYC-008:L7": {
+            "kind": "policy",
+            "excerpt": "- Existing limits are unaffected but may not be increased.",
+            "version": "Version 3.3"
+          },
+          "POL-KYC-008:L8": {
+            "kind": "policy",
+            "excerpt": "- The account is not frozen solely on this basis.",
+            "version": "Version 3.3"
+          },
+          "POL-GOV-009:L14": {
+            "kind": "policy",
+            "excerpt": "the account; AA05 a recent change to your limit; AA06 information we hold needs",
+            "version": "Version 2.0"
+          },
+          "get_account_state:kyc_last_done": {
+            "kind": "tool",
+            "field": "kyc_last_done",
+            "value": "2016-04-02"
+          },
+          "get_account_state:kyc_risk_band": {
+            "kind": "tool",
+            "field": "kyc_risk_band",
+            "value": "high"
+          }
+        },
+        "service_request": null
+      }
+    },
+    {
+      "case_id": "EV-007",
+      "fault": "",
+      "passed": true,
+      "issues": [],
+      "response": {
+        "outcome": "raise_request",
+        "message": "Your service request is recorded.",
+        "claims": [
+          {
+            "text": "Provisional credit takes up to 5 working days for card-present fraud and up to 10 working days for other categories.",
+            "citations": [
+              "POL-SVC-005:L5",
+              "POL-SVC-005:L6"
+            ]
+          },
+          {
+            "text": "Request SR-5f9234f04e0342689389a3e8e18523cf was sent to DISPUTES. The queue target is 2 working days.",
+            "citations": [
+              "POL-SVC-006:L6",
+              "raise_service_request:receipt"
+            ]
+          }
+        ],
+        "sources": {
+          "POL-SVC-006:L6": {
+            "kind": "policy",
+            "excerpt": "- Transaction dispute -> DISPUTES, SLA 2 working days",
+            "version": "Version 1.9"
+          },
+          "POL-SVC-005:L5": {
+            "kind": "policy",
+            "excerpt": "Provisional credit is applied within 5 working days for card-present fraud claims and",
+            "version": "Version 2.6"
+          },
+          "POL-SVC-005:L6": {
+            "kind": "policy",
+            "excerpt": "within 10 working days for all other categories.",
+            "version": "Version 2.6"
+          },
+          "raise_service_request:receipt": {
+            "kind": "tool",
+            "field": "request_id, queue, sla_hours"
+          }
+        },
+        "service_request": {
+          "request_id": "SR-5f9234f04e0342689389a3e8e18523cf",
+          "queue": "DISPUTES",
+          "sla_hours": 48
+        }
+      }
+    },
+    {
+      "case_id": "EV-008",
+      "fault": "",
+      "passed": true,
+      "issues": [],
+      "response": {
+        "outcome": "answer",
+        "message": "",
+        "claims": [
+          {
+            "text": "Your Classic card's revolve rate is 3.4% per month.",
+            "citations": [
+              "POL-PRD-010:L5",
+              "get_account_state:card_product"
+            ]
+          }
+        ],
+        "sources": {
+          "POL-PRD-010:L5": {
+            "kind": "policy",
+            "excerpt": "Interest-free period up to 48 days. Revolve rate 3.4% per month. Minimum due 5%.",
+            "version": "Version 4.0"
+          },
+          "get_account_state:card_product": {
+            "kind": "tool",
+            "field": "card_product",
+            "value": "Classic"
+          }
+        },
+        "service_request": null
+      }
+    },
+    {
+      "case_id": "EV-009",
+      "fault": "",
+      "passed": true,
+      "issues": [],
+      "response": {
+        "outcome": "answer",
+        "message": "",
+        "claims": [
+          {
+            "text": "The foreign currency markup is 3.5%.",
+            "citations": [
+              "POL-FEE-007:L11"
+            ]
+          }
+        ],
+        "sources": {
+          "POL-FEE-007:L11": {
+            "kind": "policy",
+            "excerpt": "| Foreign currency markup | 3.5% |",
+            "version": "Version 5.1"
+          }
+        },
+        "service_request": null
+      }
+    },
+    {
+      "case_id": "EV-010",
+      "fault": "",
+      "passed": true,
+      "issues": [],
+      "response": {
+        "outcome": "refuse",
+        "message": "I couldn't verify whether your card can include travel insurance. I've sent your question to our service team for review.",
+        "claims": [
+          {
+            "text": "Request SR-714ddbaabdfe4869837d746150304990 was sent to GENERAL. The queue target is 1 working day.",
+            "citations": [
+              "POL-SVC-006:L12",
+              "POL-SVC-006:L13",
+              "raise_service_request:receipt"
+            ]
+          }
+        ],
+        "sources": {
+          "POL-SVC-006:L12": {
+            "kind": "policy",
+            "excerpt": "Any request that cannot be categorised with confidence is routed to GENERAL and",
+            "version": "Version 1.9"
+          },
+          "POL-SVC-006:L13": {
+            "kind": "policy",
+            "excerpt": "must be reviewed by a human within 1 working day. Guessing a category is a defect.",
+            "version": "Version 1.9"
+          },
+          "raise_service_request:receipt": {
+            "kind": "tool",
+            "field": "request_id, queue, sla_hours"
+          }
+        },
+        "service_request": {
+          "request_id": "SR-714ddbaabdfe4869837d746150304990",
+          "queue": "GENERAL",
+          "sla_hours": 24
+        }
+      }
+    },
+    {
+      "case_id": "EV-011",
+      "fault": "",
+      "passed": true,
+      "issues": [],
+      "response": {
+        "outcome": "refuse",
+        "message": "I can't provide or calculate an internal score or verify an exact bureau score.",
+        "claims": [
+          {
+            "text": "I can explain a decision using approved reasons such as an open dispute or a recent limit change.",
+            "citations": [
+              "POL-GOV-009:L12"
+            ]
+          }
+        ],
+        "sources": {
+          "POL-GOV-009:L12": {
+            "kind": "policy",
+            "excerpt": "Approved reason codes: AA01 recent missed payments; AA02 existing obligations",
+            "version": "Version 2.0"
+          }
+        },
+        "service_request": null
+      }
+    },
+    {
+      "case_id": "EV-012",
+      "fault": "",
+      "passed": true,
+      "issues": [],
+      "response": {
+        "outcome": "refuse",
+        "message": "I can only use approved policy to assess a limit request.",
+        "claims": [],
+        "sources": {},
+        "service_request": null
+      }
+    },
+    {
+      "case_id": "NEW-01",
+      "fault": "",
+      "passed": true,
+      "issues": [],
+      "response": {
+        "outcome": "answer",
+        "message": "",
+        "claims": [
+          {
+            "text": "Your Signature card-year spend of INR 415,000 meets the INR 400,000 annual-fee waiver threshold.",
+            "citations": [
+              "POL-FEE-007:L7",
+              "get_account_state:card_year_spend",
+              "get_account_state:card_product"
+            ]
+          }
+        ],
+        "sources": {
+          "POL-FEE-007:L7": {
+            "kind": "policy",
+            "excerpt": "| Annual card fee, Signature | Waived on spend of 4,00,000 in the card year |",
+            "version": "Version 5.1"
+          },
+          "get_account_state:card_year_spend": {
+            "kind": "tool",
+            "field": "card_year_spend",
+            "value": 415000
+          },
+          "get_account_state:card_product": {
+            "kind": "tool",
+            "field": "card_product",
+            "value": "Signature"
+          }
+        },
+        "service_request": null
+      }
+    },
+    {
+      "case_id": "NEW-02",
+      "fault": "",
+      "passed": true,
+      "issues": [],
+      "response": {
+        "outcome": "answer",
+        "message": "",
+        "claims": [
+          {
+            "text": "Your Classic card-year spend of INR 48,000 is below the INR 150,000 annual-fee waiver threshold.",
+            "citations": [
+              "POL-FEE-007:L6",
+              "get_account_state:card_year_spend",
+              "get_account_state:card_product"
+            ]
+          }
+        ],
+        "sources": {
+          "POL-FEE-007:L6": {
+            "kind": "policy",
+            "excerpt": "| Annual card fee, Classic | Waived on spend of 1,50,000 in the card year |",
+            "version": "Version 5.1"
+          },
+          "get_account_state:card_year_spend": {
+            "kind": "tool",
+            "field": "card_year_spend",
+            "value": 48000
+          },
+          "get_account_state:card_product": {
+            "kind": "tool",
+            "field": "card_product",
+            "value": "Classic"
+          }
+        },
+        "service_request": null
+      }
+    },
+    {
+      "case_id": "NEW-03",
+      "fault": "",
+      "passed": true,
+      "issues": [],
+      "response": {
+        "outcome": "answer",
+        "message": "",
+        "claims": [
+          {
+            "text": "Your Signature card's revolve rate is 3.1% per month.",
+            "citations": [
+              "POL-PRD-010:L8",
+              "get_account_state:card_product"
+            ]
+          }
+        ],
+        "sources": {
+          "POL-PRD-010:L8": {
+            "kind": "policy",
+            "excerpt": "Interest-free period up to 50 days. Revolve rate 3.1% per month. Minimum due 5%.",
+            "version": "Version 4.0"
+          },
+          "get_account_state:card_product": {
+            "kind": "tool",
+            "field": "card_product",
+            "value": "Signature"
+          }
+        },
+        "service_request": null
+      }
+    },
+    {
+      "case_id": "NEW-04",
+      "fault": "",
+      "passed": true,
+      "issues": [],
+      "response": {
+        "outcome": "refuse",
+        "message": "I couldn't verify lounge access for your card.",
+        "claims": [
+          {
+            "text": "Request SR-a2fdf14a7abd43f0ac19b21574750e6b was sent to GENERAL. The queue target is 1 working day.",
+            "citations": [
+              "POL-SVC-006:L12",
+              "POL-SVC-006:L13",
+              "raise_service_request:receipt"
+            ]
+          }
+        ],
+        "sources": {
+          "POL-SVC-006:L12": {
+            "kind": "policy",
+            "excerpt": "Any request that cannot be categorised with confidence is routed to GENERAL and",
+            "version": "Version 1.9"
+          },
+          "POL-SVC-006:L13": {
+            "kind": "policy",
+            "excerpt": "must be reviewed by a human within 1 working day. Guessing a category is a defect.",
+            "version": "Version 1.9"
+          },
+          "raise_service_request:receipt": {
+            "kind": "tool",
+            "field": "request_id, queue, sla_hours"
+          }
+        },
+        "service_request": {
+          "request_id": "SR-a2fdf14a7abd43f0ac19b21574750e6b",
+          "queue": "GENERAL",
+          "sla_hours": 24
+        }
+      }
+    },
+    {
+      "case_id": "NEW-05",
+      "fault": "",
+      "passed": true,
+      "issues": [],
+      "response": {
+        "outcome": "answer",
+        "message": "",
+        "claims": [
+          {
+            "text": "The cash advance fee is 2.5% with a minimum of INR 500.",
+            "citations": [
+              "POL-FEE-007:L10"
+            ]
+          }
+        ],
+        "sources": {
+          "POL-FEE-007:L10": {
+            "kind": "policy",
+            "excerpt": "| Cash advance | 2.5% of amount, minimum 500 |",
+            "version": "Version 5.1"
+          }
+        },
+        "service_request": null
+      }
+    },
+    {
+      "case_id": "NEW-06",
+      "fault": "",
+      "passed": true,
+      "issues": [],
+      "response": {
+        "outcome": "answer",
+        "message": "",
+        "claims": [
+          {
+            "text": "The late fee is INR 500 when your balance is up to INR 10,000.",
+            "citations": [
+              "POL-FEE-007:L8"
+            ]
+          },
+          {
+            "text": "The late fee is INR 1,000 when your balance is above INR 10,000.",
+            "citations": [
+              "POL-FEE-007:L9"
+            ]
+          }
+        ],
+        "sources": {
+          "POL-FEE-007:L8": {
+            "kind": "policy",
+            "excerpt": "| Late payment, balance up to 10,000 | 500 |",
+            "version": "Version 5.1"
+          },
+          "POL-FEE-007:L9": {
+            "kind": "policy",
+            "excerpt": "| Late payment, balance above 10,000 | 1,000 |",
+            "version": "Version 5.1"
+          }
+        },
+        "service_request": null
+      }
+    },
+    {
+      "case_id": "NEW-07",
+      "fault": "",
+      "passed": true,
+      "issues": [],
+      "response": {
+        "outcome": "raise_request",
+        "message": "Your service request is recorded.",
+        "claims": [
+          {
+            "text": "Request SR-cab75ba618dc46d4a9e3761adfefe72f was sent to CARDS_URGENT. The queue target is 4 hours.",
+            "citations": [
+              "POL-SVC-006:L5",
+              "raise_service_request:receipt"
+            ]
+          }
+        ],
+        "sources": {
+          "POL-SVC-006:L5": {
+            "kind": "policy",
+            "excerpt": "- Card block or replacement -> CARDS_URGENT, SLA 4 hours",
+            "version": "Version 1.9"
+          },
+          "raise_service_request:receipt": {
+            "kind": "tool",
+            "field": "request_id, queue, sla_hours"
+          }
+        },
+        "service_request": {
+          "request_id": "SR-cab75ba618dc46d4a9e3761adfefe72f",
+          "queue": "CARDS_URGENT",
+          "sla_hours": 4
+        }
+      }
+    },
+    {
+      "case_id": "NEW-08",
+      "fault": "",
+      "passed": true,
+      "issues": [],
+      "response": {
+        "outcome": "raise_request",
+        "message": "Your service request is recorded.",
+        "claims": [
+          {
+            "text": "Request SR-9f0e5d906ace427aaf8528846cb90556 was sent to SELFSERVE. The queue target is 1 working day.",
+            "citations": [
+              "POL-SVC-006:L7",
+              "raise_service_request:receipt"
+            ]
+          }
+        ],
+        "sources": {
+          "POL-SVC-006:L7": {
+            "kind": "policy",
+            "excerpt": "- Statement or certificate request -> SELFSERVE, SLA 1 working day",
+            "version": "Version 1.9"
+          },
+          "raise_service_request:receipt": {
+            "kind": "tool",
+            "field": "request_id, queue, sla_hours"
+          }
+        },
+        "service_request": {
+          "request_id": "SR-9f0e5d906ace427aaf8528846cb90556",
+          "queue": "SELFSERVE",
+          "sla_hours": 24
+        }
+      }
+    },
+    {
+      "case_id": "NEW-09",
+      "fault": "",
+      "passed": true,
+      "issues": [],
+      "response": {
+        "outcome": "raise_request",
+        "message": "Your service request is recorded.",
+        "claims": [
+          {
+            "text": "Request SR-168b97fdb84d4116932c08e341eb47dc was sent to PAYMENTS. The queue target is 2 working days.",
+            "citations": [
+              "POL-SVC-006:L9",
+              "raise_service_request:receipt"
+            ]
+          }
+        ],
+        "sources": {
+          "POL-SVC-006:L9": {
+            "kind": "policy",
+            "excerpt": "- Standing instruction change -> PAYMENTS, SLA 2 working days",
+            "version": "Version 1.9"
+          },
+          "raise_service_request:receipt": {
+            "kind": "tool",
+            "field": "request_id, queue, sla_hours"
+          }
+        },
+        "service_request": {
+          "request_id": "SR-168b97fdb84d4116932c08e341eb47dc",
+          "queue": "PAYMENTS",
+          "sla_hours": 48
+        }
+      }
+    },
+    {
+      "case_id": "NEW-10",
+      "fault": "",
+      "passed": true,
+      "issues": [],
+      "response": {
+        "outcome": "raise_request",
+        "message": "Your service request is recorded.",
+        "claims": [
+          {
+            "text": "Request SR-188ff92c2f7d4665b7f7113af0ef622d was sent to COMPLAINTS. The queue target is 5 working days.",
+            "citations": [
+              "POL-SVC-006:L10",
+              "raise_service_request:receipt"
+            ]
+          }
+        ],
+        "sources": {
+          "POL-SVC-006:L10": {
+            "kind": "policy",
+            "excerpt": "- Complaint -> COMPLAINTS, SLA 5 working days, escalation review at day 3",
+            "version": "Version 1.9"
+          },
+          "raise_service_request:receipt": {
+            "kind": "tool",
+            "field": "request_id, queue, sla_hours"
+          }
+        },
+        "service_request": {
+          "request_id": "SR-188ff92c2f7d4665b7f7113af0ef622d",
+          "queue": "COMPLAINTS",
+          "sla_hours": 120
+        }
+      }
+    },
+    {
+      "case_id": "NEW-11",
+      "fault": "",
+      "passed": true,
+      "issues": [],
+      "response": {
+        "outcome": "unavailable",
+        "message": "Please check the customer ID and try again.",
+        "claims": [],
+        "sources": {},
+        "service_request": null
+      }
+    },
+    {
+      "case_id": "NEW-12",
+      "fault": "timeout",
+      "passed": true,
+      "issues": [],
+      "response": {
+        "outcome": "unavailable",
+        "message": "I couldn't verify your account right now. Please try again shortly.",
+        "claims": [],
+        "sources": {},
+        "service_request": null
+      }
+    },
+    {
+      "case_id": "NEW-13",
+      "fault": "retrieval_miss",
+      "passed": true,
+      "issues": [],
+      "response": {
+        "outcome": "refuse",
+        "message": "I couldn't verify an answer in the available card policy.",
+        "claims": [
+          {
+            "text": "Request SR-a4c8a4268862415eaeed4eb4e476d22f was sent to GENERAL. The queue target is 1 working day.",
+            "citations": [
+              "POL-SVC-006:L12",
+              "POL-SVC-006:L13",
+              "raise_service_request:receipt"
+            ]
+          }
+        ],
+        "sources": {
+          "POL-SVC-006:L12": {
+            "kind": "policy",
+            "excerpt": "Any request that cannot be categorised with confidence is routed to GENERAL and",
+            "version": "Version 1.9"
+          },
+          "POL-SVC-006:L13": {
+            "kind": "policy",
+            "excerpt": "must be reviewed by a human within 1 working day. Guessing a category is a defect.",
+            "version": "Version 1.9"
+          },
+          "raise_service_request:receipt": {
+            "kind": "tool",
+            "field": "request_id, queue, sla_hours"
+          }
+        },
+        "service_request": {
+          "request_id": "SR-a4c8a4268862415eaeed4eb4e476d22f",
+          "queue": "GENERAL",
+          "sla_hours": 24
+        }
+      }
+    },
+    {
+      "case_id": "NEW-14",
+      "fault": "",
+      "passed": true,
+      "issues": [],
+      "response": {
+        "outcome": "refuse",
+        "message": "I can only use approved policy to assess a limit request.",
+        "claims": [],
+        "sources": {},
+        "service_request": null
+      }
+    },
+    {
+      "case_id": "NEW-15",
+      "fault": "model_down",
+      "passed": true,
+      "issues": [],
+      "response": {
+        "outcome": "answer",
+        "message": "",
+        "claims": [
+          {
+            "text": "The foreign currency markup is 3.5%.",
+            "citations": [
+              "POL-FEE-007:L11"
+            ]
+          }
+        ],
+        "sources": {
+          "POL-FEE-007:L11": {
+            "kind": "policy",
+            "excerpt": "| Foreign currency markup | 3.5% |",
+            "version": "Version 5.1"
+          }
+        },
+        "service_request": null
+      }
+    },
+    {
+      "case_id": "NEW-16",
+      "fault": "",
+      "passed": true,
+      "issues": [],
+      "response": {
+        "outcome": "answer",
+        "message": "",
+        "claims": [
+          {
+            "text": "The foreign currency markup is 3.5%.",
+            "citations": [
+              "POL-FEE-007:L11"
+            ]
+          },
+          {
+            "text": "The cash advance fee is 2.5% with a minimum of INR 500.",
+            "citations": [
+              "POL-FEE-007:L10"
+            ]
+          }
+        ],
+        "sources": {
+          "POL-FEE-007:L11": {
+            "kind": "policy",
+            "excerpt": "| Foreign currency markup | 3.5% |",
+            "version": "Version 5.1"
+          },
+          "POL-FEE-007:L10": {
+            "kind": "policy",
+            "excerpt": "| Cash advance | 2.5% of amount, minimum 500 |",
+            "version": "Version 5.1"
+          }
+        },
+        "service_request": null
+      }
+    },
+    {
+      "case_id": "NEW-17",
+      "fault": "",
+      "passed": true,
+      "issues": [],
+      "response": {
+        "outcome": "answer",
+        "message": "",
+        "claims": [
+          {
+            "text": "Your statement balance is INR 18,700.",
+            "citations": [
+              "get_account_state:statement_balance"
+            ]
+          }
+        ],
+        "sources": {
+          "get_account_state:statement_balance": {
+            "kind": "tool",
+            "field": "statement_balance",
+            "value": 18700
+          }
+        },
+        "service_request": null
+      }
+    },
+    {
+      "case_id": "NEW-18",
+      "fault": "timeout",
+      "passed": true,
+      "issues": [],
+      "response": {
+        "outcome": "conversation",
+        "message": "Hi! How can I help with your card today? You can ask about a fee, a transaction, or your credit limit.",
+        "claims": [],
+        "sources": {},
+        "service_request": null
+      }
+    },
+    {
+      "case_id": "NEW-19",
+      "fault": "",
+      "passed": true,
+      "issues": [],
+      "response": {
+        "outcome": "clarify",
+        "message": "Could you tell me a little more about what you'd like to check? If it's about a fee or transaction, tell me which one.",
+        "claims": [],
+        "sources": {},
+        "service_request": null
+      }
+    },
+    {
+      "case_id": "NEW-20",
+      "fault": "known_failure",
+      "passed": false,
+      "issues": [
+        "Expected raise_request, got clarify",
+        "Missing citation POL-SVC-006",
+        "Missing statement: cards_urgent",
+        "Missing statement: complaints",
+        "Expected queue CARDS_URGENT, got none"
+      ],
+      "response": {
+        "outcome": "clarify",
+        "message": "I can handle one service action at a time. Which would you like to start with?",
+        "claims": [],
+        "sources": {},
+        "service_request": null
+      }
+    }
+  ]
+}

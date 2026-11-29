@@ -3,6 +3,9 @@ on: [push, pull_request]
 jobs:
   evaluate:
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        embeddings: [concept, minilm]
     defaults:
       run:
         working-directory: 02_GenAI_LLM_Engineer
@@ -23,9 +26,9 @@ jobs:
       - run: pnpm --dir frontend build
       - run: python -m pip install -r requirements.txt
       - run: python -m unittest discover -s tests
-      - run: python evaluate.py --out ci-results
+      - run: python evaluate.py --embeddings ${{ matrix.embeddings }} --out ci-results
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: banking-evaluation
+          name: banking-evaluation-${{ matrix.embeddings }}
           path: 02_GenAI_LLM_Engineer/ci-results/

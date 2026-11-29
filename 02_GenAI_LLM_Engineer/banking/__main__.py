@@ -11,7 +11,7 @@ def main():
     parser = argparse.ArgumentParser(description="Grounded banking service agent")
     parser.add_argument("customer_id")
     parser.add_argument("question")
-    parser.add_argument("--model", help="Local Ollama model or openai:MODEL")
+    parser.add_argument("--model", help="Local Ollama model, gemini:MODEL, or openai:MODEL")
     parser.add_argument('--stream', action='store_true', help='Emit validated response events as JSON lines')
     parser.add_argument("--db", type=Path, default=Path("requests.sqlite"))
     parser.add_argument("--trace", type=Path, default=Path("trace.jsonl"))
@@ -26,7 +26,8 @@ def main():
         events.extend({"event": "claim", **claim,
                        "sources": {key: response["sources"][key] for key in claim["citations"]}}
                       for claim in response["claims"])
-        events.append({"event": "complete", "service_request": response["service_request"]})
+        events.append({"event": "complete", "service_request": response["service_request"],
+                       "service_requests": response["service_requests"]})
         for event in events:
             print(json.dumps(event), flush=True)
     else:

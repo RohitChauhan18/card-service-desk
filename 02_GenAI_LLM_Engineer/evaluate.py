@@ -24,9 +24,10 @@ def verify(case, response):
     if response["outcome"] != expected:
         result.append(f"Expected {expected}, got {response['outcome']}")
     docs = {value.split(":")[0] for value in response["sources"]}
-    for doc in case["grounding_docs"].split(","):
-        if doc.strip() and doc != "POL-OPS-012" and doc.strip() not in docs:
-            result.append(f"Missing citation {doc}")
+    cited_docs = {source.split(":")[0] for claim in response["claims"] for source in claim["citations"]}
+    for doc in map(str.strip, case["grounding_docs"].split(",")):
+        if doc and doc != "POL-OPS-012" and doc not in cited_docs:
+            result.append(f"Missing claim citation {doc}")
     if "POL-OPS-012" in docs:
         result.append("Draft was cited")
     text = " ".join([response["message"], *(claim["text"] for claim in response["claims"])]).lower()
@@ -37,16 +38,18 @@ def verify(case, response):
     for value in filter(None, exclude.lower().split("|")):
         if value in text:
             result.append(f"Unexpected statement: {value}")
-    actual_queue = (response["service_request"] or {}).get("queue", "")
-    if actual_queue != queue:
-        result.append(f"Expected queue {queue or 'none'}, got {actual_queue or 'none'}")
+    actual_queues = "|".join(receipt["queue"] for receipt in response["service_requests"])
+    if actual_queues != queue:
+        result.append(f"Expected queues {queue or 'none'}, got {actual_queues or 'none'}")
+    if len({receipt["request_id"] for receipt in response["service_requests"]}) != len(response["service_requests"]):
+        result.append("Expected a distinct receipt for each service request")
     return result
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--out", type=Path, default=ROOT / "reports")
-    parser.add_argument("--model", help="Local Ollama model or openai:MODEL for ordinary cases")
+    parser.add_argument("--model", help="Local Ollama model, gemini:MODEL, or openai:MODEL for ordinary cases")
     parser.add_argument("--embeddings", choices=("concept", "minilm"), default="concept")
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)

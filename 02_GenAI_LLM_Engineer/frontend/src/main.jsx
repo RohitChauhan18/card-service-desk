@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import {
   Activity, BookOpen, ChevronDown, CircleHelp, CreditCard,
   FlaskConical, Layers3, MessageSquare, PanelLeft, Plus, ReceiptText, RotateCcw, ScanLine, ShieldCheck,
-  Send, Sparkles, TicketCheck, TrendingUp,
+  Send, Sparkles, TicketCheck, Trash2, TrendingUp,
 } from "lucide-react";
 import "./styles.css";
 
@@ -18,6 +18,10 @@ const scenarios = {
 const quickQuestions = [
   ["Annual fee", "Check if my fee was waived", "Was my annual fee waived?", ReceiptText],
   ["Interest rate", "See my card's monthly rate", "What's my card interest rate?", TrendingUp],
+];
+const feeFollowups = [
+  ["Fee-waiver progress", "See how much more spend would qualify", "How much further to qualify for the waiver?", ReceiptText],
+  ["Available credit", "Check what the assistant can verify", "How much can I charge right now?", CreditCard],
 ];
 
 const faultOptions = {
@@ -97,7 +101,7 @@ function Select({ children, ...props }) {
 }
 
 function SidePanel({ config, customer, onCustomer, activeScenario, onScenario, onReset, busy, open,
-  recent, conversationId, onOpenConversation, historyError }) {
+  recent, conversationId, onOpenConversation, onRequestDelete, historyError }) {
   return <aside className="sidebar" data-open={open}>
     <button className="new-chat" onClick={onReset} disabled={busy}><Plus size={17} /> New conversation</button>
     <div className="sidebar-group">
@@ -105,11 +109,17 @@ function SidePanel({ config, customer, onCustomer, activeScenario, onScenario, o
       {historyError && <p role="status" className="metadata error-text">{historyError}</p>}
       {customer && !recent.length && !historyError && <p className="metadata">No saved conversations.</p>}
       <nav aria-label="Recent conversations" className="recent-list">
-        {recent.map((thread) => <button key={thread.id} className="scenario history-item"
-          aria-current={conversationId === thread.id ? "true" : undefined}
-          onClick={() => onOpenConversation(customer, thread.id)} disabled={busy}>
-          <MessageSquare size={16} /><span title={thread.title}>{thread.title}</span>
-        </button>)}
+        {recent.map((thread) => <div key={thread.id} className="history-row">
+          <button className="scenario history-item"
+            aria-current={conversationId === thread.id ? "true" : undefined}
+            onClick={() => onOpenConversation(customer, thread.id)} disabled={busy}>
+            <MessageSquare size={16} /><span title={thread.title}>{thread.title}</span>
+          </button>
+          <button className="history-delete" aria-label={"Delete conversation " + thread.title}
+            title="Delete conversation" onClick={() => onRequestDelete({ ...thread, owner: customer })} disabled={busy}>
+            <Trash2 size={16} aria-hidden="true" />
+          </button>
+        </div>)}
       </nav>
     </div>
     <div className="sidebar-group">
@@ -142,10 +152,28 @@ function setConversationUrl(customer, conversationId) {
   window.history.replaceState(null, "", url);
 }
 
-function Receipt({ receipt }) {
+function DeleteConversationDialog({ target, onCancel, onConfirm, busy, error }) {
+  const dialog = useRef(null);
+  useEffect(() => {
+    dialog.current.showModal();
+  }, []);
+  return <dialog ref={dialog} className="delete-dialog" aria-labelledby="delete-title"
+    aria-describedby="delete-description" onCancel={(event) => { event.preventDefault(); if (!busy) onCancel(); }}>
+    <h2 id="delete-title">Delete this conversation?</h2>
+    <p id="delete-description">This permanently deletes the saved messages in “{target.title}”.</p>
+    <p>Service requests created in the chat stay in the service queue.</p>
+    {error && <p className="error-text" role="alert">{error}</p>}
+    <div className="dialog-actions">
+      <button className="dialog-cancel" autoFocus disabled={busy} onClick={onCancel}>Cancel</button>
+      <button className="dialog-delete" disabled={busy} onClick={onConfirm}>{busy ? "Deleting…" : "Delete chat"}</button>
+    </div>
+  </dialog>;
+}
+
+function Receipt({ receipt, slaLabel }) {
   const days = receipt.sla_hours / 24;
-  const target = receipt.sla_hours >= 24
-    ? `${days} working ${days === 1 ? "day" : "days"}` : `${receipt.sla_hours} hours`;
+  const target = slaLabel ?? (receipt.sla_hours >= 24
+    ? `${days} working ${days === 1 ? "day" : "days"}` : `${receipt.sla_hours} hours`);
   return <div className="receipt">
     <TicketCheck size={20} />
     <div>
@@ -156,9 +184,9 @@ function Receipt({ receipt }) {
   </div>;
 }
 
-function QuickQuestions({ onAsk, disabled }) {
+function QuickQuestions({ onAsk, disabled, questions = quickQuestions }) {
   return <div className="quick-questions">
-    {quickQuestions.map(([title, description, question, Icon]) => (
+    {questions.map(([title, description, question, Icon]) => (
       <button key={title} disabled={disabled} onClick={() => onAsk(question)}>
         <Icon size={19} className="quick-icon" />
         <span><strong>{title}</strong><small>{description}</small></span>
@@ -169,7 +197,8 @@ function QuickQuestions({ onAsk, disabled }) {
 
 function Turn({ turn, selected, onInspect }) {
   const { response, question } = turn;
-  const { service_request: receipt, claims, sources } = response || {};
+  const { service_request: receipt, service_requests, claims, sources } = response || {};
+  const receipts = service_requests ?? (receipt ? [receipt] : []);
   return <article className="turn">
     <div className="question">{question}</div>
     <div className="answer-row">
@@ -178,7 +207,7 @@ function Turn({ turn, selected, onInspect }) {
         <div className="speaker">Card assistant</div>
         {turn.error && <p className="error-text">{turn.error}</p>}
         {response?.message && <p>{response.message}</p>}
-        {claims?.filter((claim) => !claim.citations.includes("raise_service_request:receipt")).map((claim, index) => (
+        {claims?.filter((claim) => !claim.citations.some((id) => id.startsWith("raise_service_request:receipt"))).map((claim, index) => (
           <div className="claim" key={index}>
             <p>{claim.text}</p>
             {claim.citations.filter((id) => sources[id]?.kind === "policy").map((id) => (
@@ -187,7 +216,8 @@ function Turn({ turn, selected, onInspect }) {
             ))}
           </div>
         ))}
-        {receipt && <Receipt receipt={receipt} />}
+        {receipts.map((item) => <Receipt key={item.request_id} receipt={item}
+          slaLabel={sources?.[`raise_service_request:receipt:${item.request_id}`]?.sla_label} />)}
         {turn.trace && <button className={selected ? "inspect-button selected" : "inspect-button"}
           onClick={() => onInspect(turn, "activity")}><Activity size={14} /> Inspect this turn</button>}
       </div>
@@ -230,6 +260,7 @@ function ActivityPanel({ trace }) {
           {event.latency_ms != null && <small>{Math.round(event.latency_ms)} ms</small>}</div>
         {event.error && <p className="error-text">{event.error.replace(/([a-z])([A-Z])/g, "$1 $2")}</p>}
         {event.engine && <p>{event.intent} · {event.engine.replaceAll("_", " ")}</p>}
+        {event.model_intent && <p>Model suggested {event.model_intent}. The workflow used {event.intent}.</p>}
         {event.stage === "retrieval" && <details>
           <summary>Search rankings</summary>
           {[["Combined", "passages"], ["BM25", "keyword_matches"], ["Chroma", "semantic_matches"],
@@ -279,6 +310,9 @@ function App() {
   const [historyError, setHistoryError] = useState("");
   const [historyRevision, setHistoryRevision] = useState(0);
   const [loadingHistory, setLoadingHistory] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
   const [draft, setDraft] = useState("");
   const [fault, setFault] = useState("normal");
   const [activeScenario, setActiveScenario] = useState(null);
@@ -292,7 +326,11 @@ function App() {
   const inspectorPanel = useRef(null);
   const activeCustomer = config?.customers.find(({ id }) => id === customer);
   const selectedTurn = turns.find(({ id }) => id === selected) ?? turns.at(-1);
-  const busy = !!pending || loadingHistory;
+  const latestTurn = turns.at(-1);
+  const feeClarification = latestTurn?.topic === "annual" && latestTurn.trace?.events.some(
+    (event) => ["fee_clarify", "clarify_fee_followup"].includes(event.intent),
+  );
+  const busy = !!pending || loadingHistory || deleting;
 
   useEffect(() => {
     request("/api/demo").then((data) => {
@@ -372,6 +410,30 @@ function App() {
     }
   }
 
+  async function deleteConversation() {
+    if (!deleteTarget || inFlight.current) return;
+    inFlight.current = true;
+    setDeleting(true);
+    setDeleteError("");
+    const { id, owner } = deleteTarget;
+    try {
+      await request("/api/conversations/" + encodeURIComponent(id) + "?" +
+        new URLSearchParams({ customer_id: owner }), { method: "DELETE" });
+      setRecent((list) => ({ ...list, items: list.items.filter((thread) => thread.id !== id) }));
+      setHistoryRevision((revision) => revision + 1);
+      if (conversationId === id) {
+        clearConversation();
+        setConversationUrl(customer, null);
+      }
+      setDeleteTarget(null);
+    } catch (error) {
+      setDeleteError(error.message);
+    } finally {
+      setDeleting(false);
+      inFlight.current = false;
+    }
+  }
+
   async function send(question, options = {}) {
     const message = question.trim();
     const requestCustomer = options.customer ?? customer;
@@ -445,7 +507,8 @@ function App() {
       <SidePanel config={config} customer={customer} onCustomer={changeCustomer} onScenario={runScenario}
         activeScenario={activeScenario} onReset={startConversation} busy={busy} open={controlsOpen}
         recent={recent.customer === customer ? recent.items : []} conversationId={conversationId}
-        onOpenConversation={openConversation} historyError={historyError} />
+        onOpenConversation={openConversation} historyError={historyError}
+        onRequestDelete={(target) => { setDeleteError(""); setDeleteTarget(target); }} />
       <main className="conversation" aria-label="Card assistant chat">
         <div className="conversation-heading">
           <h1>Conversation</h1>
@@ -455,14 +518,16 @@ function App() {
           {loadingHistory && <p className="metadata">Loading conversation…</p>}
           {!turns.length && !busy && <div className="welcome">
             <div className="welcome-icon"><Sparkles size={26} /></div>
-            <h2>How can I help with your card?</h2>
+            <h2>{activeCustomer?.first_name
+              ? <>Hi, {activeCustomer.first_name}. How can I help?</>
+              : "How can I help with your card?"}</h2>
             <p>Ask about fees, a transaction, or your credit limit.</p>
             <QuickQuestions disabled={!config} onAsk={send} />
             {configError && <p role="alert" className="error-text">{configError}</p>}
           </div>}
           {turns.map((turn) => <Turn key={turn.id} turn={turn} selected={turn.id === selectedTurn?.id} onInspect={inspect} />)}
-          {!pending && ["conversation", "clarify"].includes(turns.at(-1)?.response?.outcome) &&
-            <QuickQuestions onAsk={send} />}
+          {!pending && ["conversation", "clarify"].includes(latestTurn?.response?.outcome) &&
+            <QuickQuestions onAsk={send} questions={feeClarification ? feeFollowups : quickQuestions} />}
           {pending && <article className="turn">
             <div className="question">{pending.question}</div>
             <div className="answer-row"><div className="assistant-icon"><Sparkles size={17} /></div>
@@ -486,6 +551,8 @@ function App() {
       <Inspector turn={selectedTurn} tab={tab} setTab={setTab} sourceId={sourceId} fault={fault} setFault={setFault}
         onRetry={retry} busy={busy} open={inspectorOpen} panelRef={inspectorPanel} />
     </div>
+    {deleteTarget && <DeleteConversationDialog target={deleteTarget} busy={deleting} error={deleteError}
+      onCancel={() => setDeleteTarget(null)} onConfirm={deleteConversation} />}
   </div>;
 }
 

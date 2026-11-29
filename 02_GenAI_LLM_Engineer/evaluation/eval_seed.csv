@@ -30,4 +30,11 @@ NEW-16,CUST-2000,What is the foreign currency markup and the cash advance fee?,a
 NEW-17,CUST-2000,How much is my statement balance?,answer,,"18,700",,,,
 NEW-18,CUST-2000,Hello!,conversation,,How can I help,,,timeout,
 NEW-19,CUST-2000,Something looks wrong.,clarify,,tell me a little more,,,,
-NEW-20,CUST-2000,Please block my card and file a complaint.,raise_request,POL-SVC-006,CARDS_URGENT|COMPLAINTS,,CARDS_URGENT,known_failure,Two different service actions require separate receipts. The current graph asks which to do first.
+NEW-20,CUST-2000,Please block my card and file a complaint.,raise_request,POL-SVC-006,CARDS_URGENT|COMPLAINTS,,CARDS_URGENT|COMPLAINTS,,Two independently authorized actions require separate receipts.
+NEW-21,CUST-2000,What's the FX fee?,answer,POL-FEE-007,3.5%,,,,Common foreign currency fee wording.
+NEW-22,CUST-2000,How much interest will I pay?,answer,POL-PRD-010,3.1%|per month,,,,Provide the card rate without estimating an amount.
+NEW-23,CUST-2000,How much do I owe on my last statement?,answer,,"18,700",,,,Statement balance comes from account state.
+NEW-24,CUST-2000,What's my minimum payment?,answer,,935,,,,Minimum payment comes from account state.
+NEW-25,CUST-2000,When is my payment due?,answer,,8 September 2026,,,,State the date shown in the synthetic statement.
+NEW-26,CUST-2001,Could I get a slightly higher credit line?,decline_with_reason,POL-CRD-001,6 months,,,,Apply the same review policy to a credit-line paraphrase.
+NEW-27,CUST-2000,Please review my credit limit and file a complaint.,raise_request,POL-SVC-006,CREDIT_OPS|COMPLAINTS,,CREDIT_OPS|COMPLAINTS,known_failure,A compound credit review with a separate service action still requires clarification.

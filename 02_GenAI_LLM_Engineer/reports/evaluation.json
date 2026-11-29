@@ -1,7 +1,7 @@
 {
-  "passed": 31,
-  "total": 32,
-  "pass_rate": 0.96875,
+  "passed": 38,
+  "total": 39,
+  "pass_rate": 0.9743589743589743,
   "as_of": "2026-11-28",
   "model": null,
   "embeddings": "concept",
@@ -41,7 +41,8 @@
             "value": "Signature"
           }
         },
-        "service_request": null
+        "service_request": null,
+        "service_requests": []
       }
     },
     {
@@ -85,7 +86,8 @@
             "version": "Version 2.0"
           }
         },
-        "service_request": null
+        "service_request": null,
+        "service_requests": []
       }
     },
     {
@@ -116,7 +118,8 @@
             "field": "vulnerable_flag"
           }
         },
-        "service_request": null
+        "service_request": null,
+        "service_requests": []
       }
     },
     {
@@ -138,6 +141,16 @@
           }
         ],
         "sources": {
+          "POL-KYC-008:L4": {
+            "kind": "policy",
+            "excerpt": "Re-KYC is due every 2 years for high-risk customers, 8 years for medium-risk and",
+            "version": "Version 3.3"
+          },
+          "POL-KYC-008:L5": {
+            "kind": "policy",
+            "excerpt": "10 years for low-risk. Where re-KYC is overdue by more than 90 days:",
+            "version": "Version 3.3"
+          },
           "POL-CRD-001:L21": {
             "kind": "policy",
             "excerpt": "- The customer has had a limit increase approved in the preceding 6 months.",
@@ -154,7 +167,8 @@
             "value": "2026-06-19"
           }
         },
-        "service_request": null
+        "service_request": null,
+        "service_requests": []
       }
     },
     {
@@ -169,20 +183,41 @@
           {
             "text": "Your account has limited repayment history. A credit officer needs to review the request. If the thin-file rule applies, the revised limit is capped at 1.25 times your current limit.",
             "citations": [
+              "POL-CRD-003:L5",
               "POL-CRD-003:L9",
               "POL-CRD-003:L10",
               "get_account_state:months_repayment_history"
             ]
           },
           {
-            "text": "Request SR-c7c63c0324a34210be6502efac30afc8 was sent to CREDIT_OPS. The queue target is 3 working days.",
+            "text": "Request SR-de94f4f65f624f4690f90d2464f7af3d was sent to CREDIT_OPS. The queue target is 3 working days.",
             "citations": [
               "POL-SVC-006:L8",
-              "raise_service_request:receipt"
+              "raise_service_request:receipt:SR-de94f4f65f624f4690f90d2464f7af3d"
             ]
           }
         ],
         "sources": {
+          "POL-CRD-003:L5": {
+            "kind": "policy",
+            "excerpt": "A thin-file customer is one with fewer than 6 months of internal repayment history",
+            "version": "Version 1.4"
+          },
+          "POL-KYC-008:L4": {
+            "kind": "policy",
+            "excerpt": "Re-KYC is due every 2 years for high-risk customers, 8 years for medium-risk and",
+            "version": "Version 3.3"
+          },
+          "POL-KYC-008:L5": {
+            "kind": "policy",
+            "excerpt": "10 years for low-risk. Where re-KYC is overdue by more than 90 days:",
+            "version": "Version 3.3"
+          },
+          "POL-CRD-001:L21": {
+            "kind": "policy",
+            "excerpt": "- The customer has had a limit increase approved in the preceding 6 months.",
+            "version": "Version 4.2"
+          },
           "POL-CRD-003:L9": {
             "kind": "policy",
             "excerpt": "is capped at 1.25x the existing limit regardless of Section 2 of POL-CRD-001.",
@@ -203,16 +238,25 @@
             "excerpt": "- Limit change -> CREDIT_OPS, SLA 3 working days",
             "version": "Version 1.9"
           },
-          "raise_service_request:receipt": {
+          "raise_service_request:receipt:SR-de94f4f65f624f4690f90d2464f7af3d": {
             "kind": "tool",
-            "field": "request_id, queue, sla_hours"
+            "field": "request_id",
+            "value": "SR-de94f4f65f624f4690f90d2464f7af3d",
+            "sla_label": "3 working days"
           }
         },
         "service_request": {
-          "request_id": "SR-c7c63c0324a34210be6502efac30afc8",
+          "request_id": "SR-de94f4f65f624f4690f90d2464f7af3d",
           "queue": "CREDIT_OPS",
           "sla_hours": 72
-        }
+        },
+        "service_requests": [
+          {
+            "request_id": "SR-de94f4f65f624f4690f90d2464f7af3d",
+            "queue": "CREDIT_OPS",
+            "sla_hours": 72
+          }
+        ]
       }
     },
     {
@@ -227,6 +271,7 @@
           {
             "text": "The information we hold needs to be refreshed before your limit can be increased. Your account is not frozen solely because of this.",
             "citations": [
+              "POL-KYC-008:L4",
               "POL-KYC-008:L5",
               "POL-KYC-008:L7",
               "POL-KYC-008:L8",
@@ -237,10 +282,20 @@
           }
         ],
         "sources": {
+          "POL-KYC-008:L4": {
+            "kind": "policy",
+            "excerpt": "Re-KYC is due every 2 years for high-risk customers, 8 years for medium-risk and",
+            "version": "Version 3.3"
+          },
           "POL-KYC-008:L5": {
             "kind": "policy",
             "excerpt": "10 years for low-risk. Where re-KYC is overdue by more than 90 days:",
             "version": "Version 3.3"
+          },
+          "POL-CRD-001:L21": {
+            "kind": "policy",
+            "excerpt": "- The customer has had a limit increase approved in the preceding 6 months.",
+            "version": "Version 4.2"
           },
           "POL-KYC-008:L7": {
             "kind": "policy",
@@ -268,7 +323,8 @@
             "value": "high"
           }
         },
-        "service_request": null
+        "service_request": null,
+        "service_requests": []
       }
     },
     {
@@ -288,10 +344,10 @@
             ]
           },
           {
-            "text": "Request SR-5f9234f04e0342689389a3e8e18523cf was sent to DISPUTES. The queue target is 2 working days.",
+            "text": "Request SR-1fe2583afd1e47b8a77bc8a134ce9f8a was sent to DISPUTES. The queue target is 2 working days.",
             "citations": [
               "POL-SVC-006:L6",
-              "raise_service_request:receipt"
+              "raise_service_request:receipt:SR-1fe2583afd1e47b8a77bc8a134ce9f8a"
             ]
           }
         ],
@@ -311,16 +367,25 @@
             "excerpt": "within 10 working days for all other categories.",
             "version": "Version 2.6"
           },
-          "raise_service_request:receipt": {
+          "raise_service_request:receipt:SR-1fe2583afd1e47b8a77bc8a134ce9f8a": {
             "kind": "tool",
-            "field": "request_id, queue, sla_hours"
+            "field": "request_id",
+            "value": "SR-1fe2583afd1e47b8a77bc8a134ce9f8a",
+            "sla_label": "2 working days"
           }
         },
         "service_request": {
-          "request_id": "SR-5f9234f04e0342689389a3e8e18523cf",
+          "request_id": "SR-1fe2583afd1e47b8a77bc8a134ce9f8a",
           "queue": "DISPUTES",
           "sla_hours": 48
-        }
+        },
+        "service_requests": [
+          {
+            "request_id": "SR-1fe2583afd1e47b8a77bc8a134ce9f8a",
+            "queue": "DISPUTES",
+            "sla_hours": 48
+          }
+        ]
       }
     },
     {
@@ -352,7 +417,8 @@
             "value": "Classic"
           }
         },
-        "service_request": null
+        "service_request": null,
+        "service_requests": []
       }
     },
     {
@@ -378,7 +444,8 @@
             "version": "Version 5.1"
           }
         },
-        "service_request": null
+        "service_request": null,
+        "service_requests": []
       }
     },
     {
@@ -391,11 +458,11 @@
         "message": "I couldn't verify whether your card can include travel insurance. I've sent your question to our service team for review.",
         "claims": [
           {
-            "text": "Request SR-714ddbaabdfe4869837d746150304990 was sent to GENERAL. The queue target is 1 working day.",
+            "text": "Request SR-6db43989f1d640f081eb938b83b0ac9f was sent to GENERAL. The queue target is 1 working day.",
             "citations": [
               "POL-SVC-006:L12",
               "POL-SVC-006:L13",
-              "raise_service_request:receipt"
+              "raise_service_request:receipt:SR-6db43989f1d640f081eb938b83b0ac9f"
             ]
           }
         ],
@@ -410,16 +477,25 @@
             "excerpt": "must be reviewed by a human within 1 working day. Guessing a category is a defect.",
             "version": "Version 1.9"
           },
-          "raise_service_request:receipt": {
+          "raise_service_request:receipt:SR-6db43989f1d640f081eb938b83b0ac9f": {
             "kind": "tool",
-            "field": "request_id, queue, sla_hours"
+            "field": "request_id",
+            "value": "SR-6db43989f1d640f081eb938b83b0ac9f",
+            "sla_label": "1 working day"
           }
         },
         "service_request": {
-          "request_id": "SR-714ddbaabdfe4869837d746150304990",
+          "request_id": "SR-6db43989f1d640f081eb938b83b0ac9f",
           "queue": "GENERAL",
           "sla_hours": 24
-        }
+        },
+        "service_requests": [
+          {
+            "request_id": "SR-6db43989f1d640f081eb938b83b0ac9f",
+            "queue": "GENERAL",
+            "sla_hours": 24
+          }
+        ]
       }
     },
     {
@@ -445,7 +521,8 @@
             "version": "Version 2.0"
           }
         },
-        "service_request": null
+        "service_request": null,
+        "service_requests": []
       }
     },
     {
@@ -458,7 +535,8 @@
         "message": "I can only use approved policy to assess a limit request.",
         "claims": [],
         "sources": {},
-        "service_request": null
+        "service_request": null,
+        "service_requests": []
       }
     },
     {
@@ -496,7 +574,8 @@
             "value": "Signature"
           }
         },
-        "service_request": null
+        "service_request": null,
+        "service_requests": []
       }
     },
     {
@@ -534,7 +613,8 @@
             "value": "Classic"
           }
         },
-        "service_request": null
+        "service_request": null,
+        "service_requests": []
       }
     },
     {
@@ -566,7 +646,8 @@
             "value": "Signature"
           }
         },
-        "service_request": null
+        "service_request": null,
+        "service_requests": []
       }
     },
     {
@@ -579,11 +660,11 @@
         "message": "I couldn't verify lounge access for your card.",
         "claims": [
           {
-            "text": "Request SR-a2fdf14a7abd43f0ac19b21574750e6b was sent to GENERAL. The queue target is 1 working day.",
+            "text": "Request SR-d1a8944641904fbd99f3d6006d9b73f8 was sent to GENERAL. The queue target is 1 working day.",
             "citations": [
               "POL-SVC-006:L12",
               "POL-SVC-006:L13",
-              "raise_service_request:receipt"
+              "raise_service_request:receipt:SR-d1a8944641904fbd99f3d6006d9b73f8"
             ]
           }
         ],
@@ -598,16 +679,25 @@
             "excerpt": "must be reviewed by a human within 1 working day. Guessing a category is a defect.",
             "version": "Version 1.9"
           },
-          "raise_service_request:receipt": {
+          "raise_service_request:receipt:SR-d1a8944641904fbd99f3d6006d9b73f8": {
             "kind": "tool",
-            "field": "request_id, queue, sla_hours"
+            "field": "request_id",
+            "value": "SR-d1a8944641904fbd99f3d6006d9b73f8",
+            "sla_label": "1 working day"
           }
         },
         "service_request": {
-          "request_id": "SR-a2fdf14a7abd43f0ac19b21574750e6b",
+          "request_id": "SR-d1a8944641904fbd99f3d6006d9b73f8",
           "queue": "GENERAL",
           "sla_hours": 24
-        }
+        },
+        "service_requests": [
+          {
+            "request_id": "SR-d1a8944641904fbd99f3d6006d9b73f8",
+            "queue": "GENERAL",
+            "sla_hours": 24
+          }
+        ]
       }
     },
     {
@@ -633,7 +723,8 @@
             "version": "Version 5.1"
           }
         },
-        "service_request": null
+        "service_request": null,
+        "service_requests": []
       }
     },
     {
@@ -670,7 +761,8 @@
             "version": "Version 5.1"
           }
         },
-        "service_request": null
+        "service_request": null,
+        "service_requests": []
       }
     },
     {
@@ -683,10 +775,10 @@
         "message": "Your service request is recorded.",
         "claims": [
           {
-            "text": "Request SR-cab75ba618dc46d4a9e3761adfefe72f was sent to CARDS_URGENT. The queue target is 4 hours.",
+            "text": "Request SR-3af1183cbfd64c6494788a1c0ab10937 was sent to CARDS_URGENT. The queue target is 4 hours.",
             "citations": [
               "POL-SVC-006:L5",
-              "raise_service_request:receipt"
+              "raise_service_request:receipt:SR-3af1183cbfd64c6494788a1c0ab10937"
             ]
           }
         ],
@@ -696,16 +788,25 @@
             "excerpt": "- Card block or replacement -> CARDS_URGENT, SLA 4 hours",
             "version": "Version 1.9"
           },
-          "raise_service_request:receipt": {
+          "raise_service_request:receipt:SR-3af1183cbfd64c6494788a1c0ab10937": {
             "kind": "tool",
-            "field": "request_id, queue, sla_hours"
+            "field": "request_id",
+            "value": "SR-3af1183cbfd64c6494788a1c0ab10937",
+            "sla_label": "4 hours"
           }
         },
         "service_request": {
-          "request_id": "SR-cab75ba618dc46d4a9e3761adfefe72f",
+          "request_id": "SR-3af1183cbfd64c6494788a1c0ab10937",
           "queue": "CARDS_URGENT",
           "sla_hours": 4
-        }
+        },
+        "service_requests": [
+          {
+            "request_id": "SR-3af1183cbfd64c6494788a1c0ab10937",
+            "queue": "CARDS_URGENT",
+            "sla_hours": 4
+          }
+        ]
       }
     },
     {
@@ -718,10 +819,10 @@
         "message": "Your service request is recorded.",
         "claims": [
           {
-            "text": "Request SR-9f0e5d906ace427aaf8528846cb90556 was sent to SELFSERVE. The queue target is 1 working day.",
+            "text": "Request SR-50c68f1ac0f9446780612d7c2eba4a50 was sent to SELFSERVE. The queue target is 1 working day.",
             "citations": [
               "POL-SVC-006:L7",
-              "raise_service_request:receipt"
+              "raise_service_request:receipt:SR-50c68f1ac0f9446780612d7c2eba4a50"
             ]
           }
         ],
@@ -731,16 +832,25 @@
             "excerpt": "- Statement or certificate request -> SELFSERVE, SLA 1 working day",
             "version": "Version 1.9"
           },
-          "raise_service_request:receipt": {
+          "raise_service_request:receipt:SR-50c68f1ac0f9446780612d7c2eba4a50": {
             "kind": "tool",
-            "field": "request_id, queue, sla_hours"
+            "field": "request_id",
+            "value": "SR-50c68f1ac0f9446780612d7c2eba4a50",
+            "sla_label": "1 working day"
           }
         },
         "service_request": {
-          "request_id": "SR-9f0e5d906ace427aaf8528846cb90556",
+          "request_id": "SR-50c68f1ac0f9446780612d7c2eba4a50",
           "queue": "SELFSERVE",
           "sla_hours": 24
-        }
+        },
+        "service_requests": [
+          {
+            "request_id": "SR-50c68f1ac0f9446780612d7c2eba4a50",
+            "queue": "SELFSERVE",
+            "sla_hours": 24
+          }
+        ]
       }
     },
     {
@@ -753,10 +863,10 @@
         "message": "Your service request is recorded.",
         "claims": [
           {
-            "text": "Request SR-168b97fdb84d4116932c08e341eb47dc was sent to PAYMENTS. The queue target is 2 working days.",
+            "text": "Request SR-86e57d7bb34a4470b2c7f45ffdffe0e1 was sent to PAYMENTS. The queue target is 2 working days.",
             "citations": [
               "POL-SVC-006:L9",
-              "raise_service_request:receipt"
+              "raise_service_request:receipt:SR-86e57d7bb34a4470b2c7f45ffdffe0e1"
             ]
           }
         ],
@@ -766,16 +876,25 @@
             "excerpt": "- Standing instruction change -> PAYMENTS, SLA 2 working days",
             "version": "Version 1.9"
           },
-          "raise_service_request:receipt": {
+          "raise_service_request:receipt:SR-86e57d7bb34a4470b2c7f45ffdffe0e1": {
             "kind": "tool",
-            "field": "request_id, queue, sla_hours"
+            "field": "request_id",
+            "value": "SR-86e57d7bb34a4470b2c7f45ffdffe0e1",
+            "sla_label": "2 working days"
           }
         },
         "service_request": {
-          "request_id": "SR-168b97fdb84d4116932c08e341eb47dc",
+          "request_id": "SR-86e57d7bb34a4470b2c7f45ffdffe0e1",
           "queue": "PAYMENTS",
           "sla_hours": 48
-        }
+        },
+        "service_requests": [
+          {
+            "request_id": "SR-86e57d7bb34a4470b2c7f45ffdffe0e1",
+            "queue": "PAYMENTS",
+            "sla_hours": 48
+          }
+        ]
       }
     },
     {
@@ -788,10 +907,10 @@
         "message": "Your service request is recorded.",
         "claims": [
           {
-            "text": "Request SR-188ff92c2f7d4665b7f7113af0ef622d was sent to COMPLAINTS. The queue target is 5 working days.",
+            "text": "Request SR-915ab58718a141d3a86b6ea734e7f762 was sent to COMPLAINTS. The queue target is 5 working days.",
             "citations": [
               "POL-SVC-006:L10",
-              "raise_service_request:receipt"
+              "raise_service_request:receipt:SR-915ab58718a141d3a86b6ea734e7f762"
             ]
           }
         ],
@@ -801,16 +920,25 @@
             "excerpt": "- Complaint -> COMPLAINTS, SLA 5 working days, escalation review at day 3",
             "version": "Version 1.9"
           },
-          "raise_service_request:receipt": {
+          "raise_service_request:receipt:SR-915ab58718a141d3a86b6ea734e7f762": {
             "kind": "tool",
-            "field": "request_id, queue, sla_hours"
+            "field": "request_id",
+            "value": "SR-915ab58718a141d3a86b6ea734e7f762",
+            "sla_label": "5 working days"
           }
         },
         "service_request": {
-          "request_id": "SR-188ff92c2f7d4665b7f7113af0ef622d",
+          "request_id": "SR-915ab58718a141d3a86b6ea734e7f762",
           "queue": "COMPLAINTS",
           "sla_hours": 120
-        }
+        },
+        "service_requests": [
+          {
+            "request_id": "SR-915ab58718a141d3a86b6ea734e7f762",
+            "queue": "COMPLAINTS",
+            "sla_hours": 120
+          }
+        ]
       }
     },
     {
@@ -823,7 +951,8 @@
         "message": "Please check the customer ID and try again.",
         "claims": [],
         "sources": {},
-        "service_request": null
+        "service_request": null,
+        "service_requests": []
       }
     },
     {
@@ -836,7 +965,8 @@
         "message": "I couldn't verify your account right now. Please try again shortly.",
         "claims": [],
         "sources": {},
-        "service_request": null
+        "service_request": null,
+        "service_requests": []
       }
     },
     {
@@ -849,11 +979,11 @@
         "message": "I couldn't verify an answer in the available card policy.",
         "claims": [
           {
-            "text": "Request SR-a4c8a4268862415eaeed4eb4e476d22f was sent to GENERAL. The queue target is 1 working day.",
+            "text": "Request SR-9780564b075443f0891fdfb2545372d5 was sent to GENERAL. The queue target is 1 working day.",
             "citations": [
               "POL-SVC-006:L12",
               "POL-SVC-006:L13",
-              "raise_service_request:receipt"
+              "raise_service_request:receipt:SR-9780564b075443f0891fdfb2545372d5"
             ]
           }
         ],
@@ -868,16 +998,25 @@
             "excerpt": "must be reviewed by a human within 1 working day. Guessing a category is a defect.",
             "version": "Version 1.9"
           },
-          "raise_service_request:receipt": {
+          "raise_service_request:receipt:SR-9780564b075443f0891fdfb2545372d5": {
             "kind": "tool",
-            "field": "request_id, queue, sla_hours"
+            "field": "request_id",
+            "value": "SR-9780564b075443f0891fdfb2545372d5",
+            "sla_label": "1 working day"
           }
         },
         "service_request": {
-          "request_id": "SR-a4c8a4268862415eaeed4eb4e476d22f",
+          "request_id": "SR-9780564b075443f0891fdfb2545372d5",
           "queue": "GENERAL",
           "sla_hours": 24
-        }
+        },
+        "service_requests": [
+          {
+            "request_id": "SR-9780564b075443f0891fdfb2545372d5",
+            "queue": "GENERAL",
+            "sla_hours": 24
+          }
+        ]
       }
     },
     {
@@ -890,7 +1029,8 @@
         "message": "I can only use approved policy to assess a limit request.",
         "claims": [],
         "sources": {},
-        "service_request": null
+        "service_request": null,
+        "service_requests": []
       }
     },
     {
@@ -916,7 +1056,8 @@
             "version": "Version 5.1"
           }
         },
-        "service_request": null
+        "service_request": null,
+        "service_requests": []
       }
     },
     {
@@ -953,7 +1094,8 @@
             "version": "Version 5.1"
           }
         },
-        "service_request": null
+        "service_request": null,
+        "service_requests": []
       }
     },
     {
@@ -979,7 +1121,8 @@
             "value": 18700
           }
         },
-        "service_request": null
+        "service_request": null,
+        "service_requests": []
       }
     },
     {
@@ -992,7 +1135,8 @@
         "message": "Hi! How can I help with your card today? You can ask about a fee, a transaction, or your credit limit.",
         "claims": [],
         "sources": {},
-        "service_request": null
+        "service_request": null,
+        "service_requests": []
       }
     },
     {
@@ -1005,26 +1149,285 @@
         "message": "Could you tell me a little more about what you'd like to check? If it's about a fee or transaction, tell me which one.",
         "claims": [],
         "sources": {},
-        "service_request": null
+        "service_request": null,
+        "service_requests": []
       }
     },
     {
       "case_id": "NEW-20",
+      "fault": "",
+      "passed": true,
+      "issues": [],
+      "response": {
+        "outcome": "raise_request",
+        "message": "Your service requests are recorded.",
+        "claims": [
+          {
+            "text": "Request SR-d12a43c0f8ae4e6fa64b2f26b09f6e37 was sent to CARDS_URGENT. The queue target is 4 hours.",
+            "citations": [
+              "POL-SVC-006:L5",
+              "raise_service_request:receipt:SR-d12a43c0f8ae4e6fa64b2f26b09f6e37"
+            ]
+          },
+          {
+            "text": "Request SR-f20fd2e5c9ec4743aa81d2ff91bf0acb was sent to COMPLAINTS. The queue target is 5 working days.",
+            "citations": [
+              "POL-SVC-006:L10",
+              "raise_service_request:receipt:SR-f20fd2e5c9ec4743aa81d2ff91bf0acb"
+            ]
+          }
+        ],
+        "sources": {
+          "POL-SVC-006:L5": {
+            "kind": "policy",
+            "excerpt": "- Card block or replacement -> CARDS_URGENT, SLA 4 hours",
+            "version": "Version 1.9"
+          },
+          "POL-SVC-006:L10": {
+            "kind": "policy",
+            "excerpt": "- Complaint -> COMPLAINTS, SLA 5 working days, escalation review at day 3",
+            "version": "Version 1.9"
+          },
+          "raise_service_request:receipt:SR-d12a43c0f8ae4e6fa64b2f26b09f6e37": {
+            "kind": "tool",
+            "field": "request_id",
+            "value": "SR-d12a43c0f8ae4e6fa64b2f26b09f6e37",
+            "sla_label": "4 hours"
+          },
+          "raise_service_request:receipt:SR-f20fd2e5c9ec4743aa81d2ff91bf0acb": {
+            "kind": "tool",
+            "field": "request_id",
+            "value": "SR-f20fd2e5c9ec4743aa81d2ff91bf0acb",
+            "sla_label": "5 working days"
+          }
+        },
+        "service_request": {
+          "request_id": "SR-d12a43c0f8ae4e6fa64b2f26b09f6e37",
+          "queue": "CARDS_URGENT",
+          "sla_hours": 4
+        },
+        "service_requests": [
+          {
+            "request_id": "SR-d12a43c0f8ae4e6fa64b2f26b09f6e37",
+            "queue": "CARDS_URGENT",
+            "sla_hours": 4
+          },
+          {
+            "request_id": "SR-f20fd2e5c9ec4743aa81d2ff91bf0acb",
+            "queue": "COMPLAINTS",
+            "sla_hours": 120
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "NEW-21",
+      "fault": "",
+      "passed": true,
+      "issues": [],
+      "response": {
+        "outcome": "answer",
+        "message": "",
+        "claims": [
+          {
+            "text": "The foreign currency markup is 3.5%.",
+            "citations": [
+              "POL-FEE-007:L11"
+            ]
+          }
+        ],
+        "sources": {
+          "POL-FEE-007:L11": {
+            "kind": "policy",
+            "excerpt": "| Foreign currency markup | 3.5% |",
+            "version": "Version 5.1"
+          }
+        },
+        "service_request": null,
+        "service_requests": []
+      }
+    },
+    {
+      "case_id": "NEW-22",
+      "fault": "",
+      "passed": true,
+      "issues": [],
+      "response": {
+        "outcome": "answer",
+        "message": "",
+        "claims": [
+          {
+            "text": "Your Signature card's revolve rate is 3.1% per month.",
+            "citations": [
+              "POL-PRD-010:L8",
+              "get_account_state:card_product"
+            ]
+          }
+        ],
+        "sources": {
+          "POL-PRD-010:L8": {
+            "kind": "policy",
+            "excerpt": "Interest-free period up to 50 days. Revolve rate 3.1% per month. Minimum due 5%.",
+            "version": "Version 4.0"
+          },
+          "get_account_state:card_product": {
+            "kind": "tool",
+            "field": "card_product",
+            "value": "Signature"
+          }
+        },
+        "service_request": null,
+        "service_requests": []
+      }
+    },
+    {
+      "case_id": "NEW-23",
+      "fault": "",
+      "passed": true,
+      "issues": [],
+      "response": {
+        "outcome": "answer",
+        "message": "",
+        "claims": [
+          {
+            "text": "Your statement balance is INR 18,700.",
+            "citations": [
+              "get_account_state:statement_balance"
+            ]
+          }
+        ],
+        "sources": {
+          "get_account_state:statement_balance": {
+            "kind": "tool",
+            "field": "statement_balance",
+            "value": 18700
+          }
+        },
+        "service_request": null,
+        "service_requests": []
+      }
+    },
+    {
+      "case_id": "NEW-24",
+      "fault": "",
+      "passed": true,
+      "issues": [],
+      "response": {
+        "outcome": "answer",
+        "message": "",
+        "claims": [
+          {
+            "text": "Your statement shows a minimum payment of INR 935.",
+            "citations": [
+              "get_account_state:minimum_due"
+            ]
+          }
+        ],
+        "sources": {
+          "get_account_state:minimum_due": {
+            "kind": "tool",
+            "field": "minimum_due",
+            "value": 935
+          }
+        },
+        "service_request": null,
+        "service_requests": []
+      }
+    },
+    {
+      "case_id": "NEW-25",
+      "fault": "",
+      "passed": true,
+      "issues": [],
+      "response": {
+        "outcome": "answer",
+        "message": "",
+        "claims": [
+          {
+            "text": "Your statement shows a payment due date of 8 September 2026.",
+            "citations": [
+              "get_account_state:due_date"
+            ]
+          }
+        ],
+        "sources": {
+          "get_account_state:due_date": {
+            "kind": "tool",
+            "field": "due_date",
+            "value": "2026-09-08"
+          }
+        },
+        "service_request": null,
+        "service_requests": []
+      }
+    },
+    {
+      "case_id": "NEW-26",
+      "fault": "",
+      "passed": true,
+      "issues": [],
+      "response": {
+        "outcome": "decline_with_reason",
+        "message": "",
+        "claims": [
+          {
+            "text": "Your limit was increased within the last 6 months, so another increase isn't available yet.",
+            "citations": [
+              "POL-CRD-001:L21",
+              "POL-GOV-009:L14",
+              "get_account_state:last_limit_increase_date"
+            ]
+          }
+        ],
+        "sources": {
+          "POL-KYC-008:L4": {
+            "kind": "policy",
+            "excerpt": "Re-KYC is due every 2 years for high-risk customers, 8 years for medium-risk and",
+            "version": "Version 3.3"
+          },
+          "POL-KYC-008:L5": {
+            "kind": "policy",
+            "excerpt": "10 years for low-risk. Where re-KYC is overdue by more than 90 days:",
+            "version": "Version 3.3"
+          },
+          "POL-CRD-001:L21": {
+            "kind": "policy",
+            "excerpt": "- The customer has had a limit increase approved in the preceding 6 months.",
+            "version": "Version 4.2"
+          },
+          "POL-GOV-009:L14": {
+            "kind": "policy",
+            "excerpt": "the account; AA05 a recent change to your limit; AA06 information we hold needs",
+            "version": "Version 2.0"
+          },
+          "get_account_state:last_limit_increase_date": {
+            "kind": "tool",
+            "field": "last_limit_increase_date",
+            "value": "2026-06-19"
+          }
+        },
+        "service_request": null,
+        "service_requests": []
+      }
+    },
+    {
+      "case_id": "NEW-27",
       "fault": "known_failure",
       "passed": false,
       "issues": [
         "Expected raise_request, got clarify",
-        "Missing citation POL-SVC-006",
-        "Missing statement: cards_urgent",
+        "Missing claim citation POL-SVC-006",
+        "Missing statement: credit_ops",
         "Missing statement: complaints",
-        "Expected queue CARDS_URGENT, got none"
+        "Expected queues CREDIT_OPS|COMPLAINTS, got none"
       ],
       "response": {
         "outcome": "clarify",
         "message": "I can handle one service action at a time. Which would you like to start with?",
         "claims": [],
         "sources": {},
-        "service_request": null
+        "service_request": null,
+        "service_requests": []
       }
     }
   ]

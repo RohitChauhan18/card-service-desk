@@ -61,7 +61,7 @@ def measure_model(base_url, input_rate, output_rate, model_label):
     for question, expected in QUESTIONS:
         sample = call(base_url, question, conversation_id=conversation_id)
         trace = sample["trace"]
-        if not any(event.get("engine") in {"openai", "local_model"} for event in trace["events"]):
+        if not any(event.get("engine") in {"gemini", "openai", "local_model"} for event in trace["events"]):
             raise RuntimeError("No successful primary model call was observed")
         if expected not in " ".join(claim["text"] for claim in sample["response"]["claims"]):
             raise RuntimeError("The answer did not contain the expected grounded figure")

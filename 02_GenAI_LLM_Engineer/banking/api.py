@@ -16,6 +16,7 @@ from typing_extensions import Annotated
 
 from .agent import Agent
 from .history import ConversationNotFound, History
+from .model import configured_model, has_travel_context
 from .retrieval import Index
 from .tools import DATA, Tools
 
@@ -34,7 +35,7 @@ SCENARIOS = (
 class ChatInput(BaseModel):
     customer_id: str
     question: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
-    previous_topic: Literal["annual"] | None = None
+    previous_topic: Literal["annual", "travel_limit"] | None = None
     action_id: UUID | None = None
     conversation_id: UUID | None = None
     turn_id: UUID | None = None
@@ -49,7 +50,13 @@ class DemoRuntime:
         self.model = model
         self.delay = delay
         fixtures = json.loads((DATA / "accounts.json").read_text(encoding="utf-8"))
-        self.customers = {key: value["card_product"] for key, value in fixtures.items()}
+        self.customers = {
+            key: {
+                "product": value["card_product"],
+                "first_name": next(iter((value.get("name") or "").split(maxsplit=1)), ""),
+            }
+            for key, value in fixtures.items()
+        }
         self.lock = Lock()
         self.conversation_locks = tuple(Lock() for _ in range(32))
         self.history = History(directory / "conversations.sqlite")
@@ -81,7 +88,7 @@ def create_app(*, runtime=None, static_dir=ROOT / "frontend" / "dist"):
     runtime = runtime or DemoRuntime(
         Path(os.environ.get("BANKING_RUNTIME", ROOT / ".banking-runtime")),
         os.environ.get("BANKING_EMBEDDINGS", "minilm"),
-        os.environ.get("BANKING_MODEL"),
+        configured_model(),
     )
 
     @app.get("/api/health")
@@ -91,7 +98,7 @@ def create_app(*, runtime=None, static_dir=ROOT / "frontend" / "dist"):
     @app.get("/api/demo")
     def demo():
         return {
-            "customers": [{"id": key, "product": product} for key, product in runtime.customers.items()],
+            "customers": [{"id": key, **details} for key, details in runtime.customers.items()],
             "scenarios": [
                 {"id": key, "label": label, "customer_id": customer_id, "question": question}
                 for key, label, customer_id, question in SCENARIOS
@@ -105,14 +112,26 @@ def create_app(*, runtime=None, static_dir=ROOT / "frontend" / "dist"):
             response, trace = runtime.agent(payload.fault).ask_with_trace(
                 payload.customer_id, payload.question, previous_topic=previous_topic,
                 action_id=action_id.hex, on_stage=on_stage,
+                customer_first_name=runtime.customers[payload.customer_id]["first_name"],
             )
         except Exception as error:
             LOGGER.exception("Banking workflow failed")
             raise HTTPException(503, "The card assistant is temporarily unavailable. Try again shortly.") from error
         classification = next((event for event in trace["events"] if event["stage"] == "classification"), {})
         topic = previous_topic
+        if (previous_topic == "annual" and response["outcome"] == "clarify"
+                and classification.get("intent") not in {"annual", "fee_clarify", "available_credit"}):
+            topic = None
         if response["outcome"] not in {"unavailable", "conversation", "clarify"}:
-            topic = "annual" if response["outcome"] == "answer" and classification.get("intent") == "annual" else None
+            topic = None
+            if response["outcome"] == "answer":
+                if classification.get("intent") == "annual":
+                    topic = "annual"
+                elif ("get_account_state:current_limit" in response["sources"]
+                      or classification.get("intent") == "travel_use") and (
+                          previous_topic == "travel_limit" or has_travel_context(payload.question)
+                      ):
+                    topic = "travel_limit"
         return {"response": response, "trace": trace, "topic": topic, "action_id": str(action_id)}
 
     def check_customer(customer_id):
@@ -131,6 +150,16 @@ def create_app(*, runtime=None, static_dir=ROOT / "frontend" / "dist"):
             return runtime.history.thread(customer_id, str(conversation_id))
         except ConversationNotFound:
             raise HTTPException(404, "That conversation isn't available for this customer.") from None
+
+    @app.delete("/api/conversations/{conversation_id}")
+    def delete_conversation(conversation_id: UUID, customer_id: str):
+        check_customer(customer_id)
+        with runtime.conversation_locks[conversation_id.int % len(runtime.conversation_locks)]:
+            try:
+                runtime.history.delete(customer_id, str(conversation_id))
+            except ConversationNotFound:
+                raise HTTPException(404, "That conversation isn't available for this customer.") from None
+        return {"deleted": True}
 
     def complete_chat(payload, on_stage=None):
         check_customer(payload.customer_id)

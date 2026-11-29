@@ -111,8 +111,19 @@ p, h1, h2 { margin: 0; }
 .scenario:hover, .scenario[aria-pressed="true"] { background: #e7ebff; color: var(--accent-dark); }
 .scenario[aria-current="true"] { background: #e7ebff; color: var(--accent-dark); font-weight: 650; }
 .recent-list { max-height: 215px; overflow-y: auto; scrollbar-width: thin; }
-.history-item { width: 100%; }
+.history-row { display: flex; align-items: center; min-width: 0; gap: 4px; }
+.history-item { flex: 1; min-width: 0; }
 .history-item > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.history-delete { display: grid; flex: none; place-items: center; width: 30px; height: 32px; padding: 0; border: 0; border-radius: 7px; background: transparent; color: var(--muted); }
+.history-delete:hover { background: #ffeded; color: #a73533; }
+.delete-dialog { width: min(420px, calc(100% - 32px)); padding: 24px; color: var(--ink); border: 1px solid var(--line); border-radius: 16px; }
+.delete-dialog::backdrop { background: #1c244064; }
+.delete-dialog h2 { font-size: 20px; }
+.delete-dialog p { margin-top: 10px; color: var(--muted); line-height: 1.5; overflow-wrap: anywhere; }
+.dialog-actions { display: flex; justify-content: flex-end; gap: 9px; margin-top: 21px; }
+.dialog-actions button { border-radius: 8px; padding: 8px 13px; font-size: 14px; font-weight: 650; }
+.dialog-cancel { border: 1px solid var(--line); background: white; color: var(--ink); }
+.dialog-delete { border: 1px solid #a73533; background: #a73533; color: white; }
 
 .conversation, .inspector { background: #fff; border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 2px 10px #252f5707; }
 .conversation {

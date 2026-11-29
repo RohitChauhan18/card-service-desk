@@ -23,6 +23,7 @@ class History:
                     payload TEXT NOT NULL, PRIMARY KEY (conversation_id, id)
                 );
                 CREATE INDEX IF NOT EXISTS conversation_customer ON conversations(customer_id, updated_at);
+                CREATE TABLE IF NOT EXISTS deleted_conversations (id TEXT PRIMARY KEY);
             """)
 
     def connect(self):
@@ -61,14 +62,27 @@ class History:
             title = title[:77] + "..."
         with closing(self.connect()) as connection, connection:
             connection.execute("""
-                INSERT OR IGNORE INTO conversations(id, customer_id, title, updated_at) VALUES (?, ?, ?, ?)
-            """, (conversation_id, customer_id, title, now))
+                INSERT OR IGNORE INTO conversations(id, customer_id, title, updated_at)
+                SELECT ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM deleted_conversations WHERE id = ?)
+            """, (conversation_id, customer_id, title, now, conversation_id))
             row = connection.execute("""
                 SELECT topic FROM conversations WHERE id = ? AND customer_id = ?
             """, (conversation_id, customer_id)).fetchone()
             if row is None:
                 raise ConversationNotFound()
             return row["topic"]
+
+    def delete(self, customer_id, conversation_id):
+        with closing(self.connect()) as connection, connection:
+            connection.execute("BEGIN IMMEDIATE")
+            owner = connection.execute(
+                "SELECT 1 FROM conversations WHERE id = ? AND customer_id = ?", (conversation_id, customer_id),
+            ).fetchone()
+            if owner is None:
+                raise ConversationNotFound()
+            connection.execute("DELETE FROM chat_turns WHERE conversation_id = ?", (conversation_id,))
+            connection.execute("DELETE FROM conversations WHERE id = ?", (conversation_id,))
+            connection.execute("INSERT INTO deleted_conversations(id) VALUES (?)", (conversation_id,))
 
     def find_turn(self, conversation_id, turn_id):
         with closing(self.connect()) as connection:

@@ -1,27 +1,203 @@
 ﻿import json
+import os
 import re
+from pathlib import Path
+from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 
-PROMPT_VERSION = "card-intent-v3"
+from dotenv import dotenv_values
+
+PROMPT_VERSION = "card-intent-v7"
+PROJECT_ENV = Path(__file__).resolve().parents[1] / ".env"
+GEMINI_ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/openai/"
+DEFAULT_GEMINI_MODEL = "gemini:gemini-3.8-flash"
 INTENTS = {
     "annual": r"annual fee|yearly fee|membership fee|fee.*waiv|waiv.*fee",
-    "interest": r"interest rate|pay in full|revolve|carry.*balance",
-    "foreign": r"markup|foreign currency|abroad|overseas",
-    "dispute": r"unauthori[sz]ed|someone used|never been to|dispute.*(charge|transaction)|don.t recognize",
-    "limit": r"limit|small increase",
-    "replacement": r"replace.*card|block.*card|lost.*card|replacement",
+    "interest": r"interest rate|pay in full|revolve|carry.*balance|how much interest (?:will|would|do) i pay",
+    "foreign": r"markup|foreign currency|abroad|overseas|\bfx\s+(?:fees?|char?ges?|rates?|markups?)\b",
+    "travel_use": (r"\b(?:can i use|will (?:my|the|this) card work|(?:my|the|this) card (?:will|would) work|"
+                   r"is (?:my|the|this) card accepted)\b.{0,55}\b(?:there|abroad|overseas|internationally|in)\b"),
+    "dispute": r"unauthori[sz]ed|someone used|never been to|dispute.*(charge|transaction)|don.t recogni[sz]e|charge i never made",
+    "limit": r"\blimit\b|small increase|higher credit line",
+    "current_limit": (r"^\s*(?:credit |card )?limit[?.!]?\s*$|"
+                      r"\b(?:what(?:['’]s| is)|show|tell me|know|check|see)\b.{0,25}"
+                      r"\b(?:my|the|its|this card['’]s) (?:current |existing )?(?:credit |card )?limit\b|"
+                      r"\band (?:its|my|the) (?:current )?(?:credit |card )?limit\b"),
+    "replacement": r"replace.*card|block.*card|lost.*card|replacement|wallet.*stolen.*card|card.*stolen",
     "statement": r"send.*statement|copy.*statement|statement.*copy|certificate",
     "payment": r"standing instruction|autopay|mandate",
     "complaint": r"complaint|complain",
     "cash": r"cash advance|cash withdrawal|atm fee",
     "late": r"late.*fee|late.*charge",
     "lounge": r"lounge",
-    "balance": r"\b(?:my|the|current|last)\s+statement balance\b|\bwhat is my balance\b",
+    "kyc": r"\b(?:re[- ]?)?kyc\b",
+    "balance": r"\b(?:my|the|current|last)\s+statement balance\b|\bwhat is my balance\b|how much do i owe on my (?:last|latest) statement",
+    "minimum_due": r"\bmy minimum (?:payment|due|amount due)\b|how much (?:do|must) i pay at minimum",
+    "due_date": r"\b(?:when is my (?:payment|bill) due|my (?:payment |statement )?due date)\b",
 }
+SERVICE_VERBS = {
+    "dispute": r"dispute|(?:open|file|raise|start|submit)\s+(?:a\s+)?dispute",
+    "replacement": r"block|replace|(?:request|send)\s+(?:a\s+)?(?:new|replacement)\s+card",
+    "statement": r"send|give|provide|(?:request|order)\s+(?:a\s+)?(?:copy|statement|certificate)",
+    "payment": r"change|update|cancel|stop|set up",
+    "complaint": r"complain|(?:file|make|log|raise|submit|register)\s+(?:a\s+)?complaint",
+    "limit": r"raise|increase|review",
+}
+SERVICE_REPORTS = {
+    "dispute": (
+        r"someone used my card|i (?:don.t|do not) recogni[sz]e (?:a|this|the) (?:charge|transaction|purchase)"
+        r"|(?:a|the) charge i never made|(?:there is|i see|i noticed) an? unauthori[sz]ed (?:charge|transaction)"
+    ),
+    "replacement": (r"i (?:have )?lost my card|my card (?:was|is) stolen|"
+                    r"my wallet was stolen (?:with (?:my|the) card inside|and (?:my|the) card was inside)"),
+}
+SPEAKER_REQUEST = (
+    r"(?:(?:can|could|would|will) you\s+|"
+    r"i (?:want|need|would like)(?: you)? to\s+)?(?:please\s+)?"
+)
+NEGATED_ACTION = (
+    r"\b(?:do not|don['’]t|never|no need to|not to)\s+"
+    r"(?:(?:want|need) (?:you )?to\s+)?(?:block|replace|dispute|file|raise|open|submit|"
+    r"make|complain|send|change|update|cancel|increase)\b"
+)
+
+
+def action_requested(question, intent):
+    text = question.strip().lower()
+    if re.search(NEGATED_ACTION, text) or re.search(r"\b(?:if|unless)\b", text):
+        return False
+    if intent == "limit" and re.fullmatch(r"(?:please\s+)?(?:credit )?limit review[.!]?", text):
+        return True
+    if intent == "limit" and re.match(
+        r"(?:i (?:want|need|would like)|(?:can|could|may) i get)\s+"
+        r"(?:a (?:slightly )?higher (?:credit limit|credit line|limit)|my (?:credit )?limit (?:increased|raised))\b",
+        text,
+    ):
+        return True
+    report = SERVICE_REPORTS.get(intent)
+    return bool(
+        re.match(rf"(?:please\s+)?{SPEAKER_REQUEST}(?:{SERVICE_VERBS[intent]})\b", text)
+        or (report and re.match(rf"(?:{report})\b", text))
+    )
 
 
 def matching_intents(question):
-    return tuple(key for key, pattern in INTENTS.items() if re.search(pattern, question, re.I))
+    matches = dict.fromkeys(key for key, pattern in INTENTS.items() if re.search(pattern, question, re.I))
+    if "current_limit" in matches and not re.search(
+        r"\b(?:increase|raise|higher|review|increased|raised)\b", question, re.I,
+    ):
+        matches.pop("limit", None)
+    if "travel_use" in matches:
+        matches.pop("foreign", None)
+    return tuple(matches)
+
+
+def has_travel_context(question):
+    return bool(re.search(r"\b(?:travell?ing|travel|trip|going to|abroad|overseas|internationally)\b", question, re.I))
+
+
+def gemini_api_key():
+    key = os.environ.get("GEMINI_API_KEY") or dotenv_values(
+        PROJECT_ENV, encoding="utf-8-sig", interpolate=False,
+    ).get("GEMINI_API_KEY")
+    return (key or "").strip()
+
+
+def configured_model():
+    model = os.environ.get("BANKING_MODEL") or dotenv_values(
+        PROJECT_ENV, encoding="utf-8-sig", interpolate=False,
+    ).get("BANKING_MODEL")
+    return model or (DEFAULT_GEMINI_MODEL if gemini_api_key() else None)
+
+
+def reconcile_intent(label, matches, usage):
+    if label not in {*INTENTS, "unknown"}:
+        raise ValueError("Unexpected model label")
+    if matches and label != matches[0]:
+        return matches[0], {**usage, "model_intent": label, "decision": "explicit_intent_precedence"}
+    if not matches and label in {*SERVICE_VERBS, "lounge", "balance", "minimum_due", "due_date", "current_limit", "kyc"}:
+        return "unknown", {**usage, "model_intent": label, "decision": "requires_explicit_intent"}
+    return label, usage
+
+
+def call_label_model(prompt, model, *, force_failure=False):
+    if force_failure:
+        raise OSError("Simulated model failure")
+    if model.startswith("gemini:"):
+        from openai import OpenAI, OpenAIError
+
+        key = gemini_api_key()
+        if not key:
+            raise ValueError("Gemini API key unavailable")
+        try:
+            with OpenAI(api_key=key, base_url=GEMINI_ENDPOINT, timeout=12, max_retries=0) as client:
+                result = client.chat.completions.create(
+                    model=model.removeprefix("gemini:"),
+                    messages=[{"role": "user", "content": prompt}],
+                    reasoning_effort="minimal", max_completion_tokens=256,
+                )
+        except OpenAIError:
+            raise ValueError("Gemini model unavailable") from None
+        content = result.choices[0].message.content if result.choices else None
+        if not content:
+            raise ValueError("Gemini returned no label")
+        return content.strip().lower(), "gemini", {
+            "input_tokens": result.usage.prompt_tokens if result.usage else None,
+            "output_tokens": result.usage.completion_tokens if result.usage else None,
+        }
+    if model.startswith("openai:"):
+        from openai import OpenAI, OpenAIError
+
+        try:
+            client = OpenAI(timeout=8, max_retries=0)
+            local = client.base_url.host in {"127.0.0.1", "localhost", "::1"}
+            result = client.responses.create(
+                model=model.removeprefix("openai:"), input=prompt,
+                **({"temperature": 0, "max_output_tokens": 32} if local else {}),
+            )
+        except OpenAIError:
+            raise ValueError("Primary model unavailable") from None
+        return result.output_text.strip().lower(), "local_model" if local else "openai", {
+            "input_tokens": result.usage.input_tokens if result.usage else None,
+            "output_tokens": result.usage.output_tokens if result.usage else None,
+        }
+    request = Request("http://127.0.0.1:11434/api/generate",
+                      data=json.dumps({"model": model, "prompt": prompt,
+                                       "stream": False, "options": {"temperature": 0, "num_predict": 16}}).encode(),
+                      headers={"Content-Type": "application/json"})
+    # Allow Ollama to load the model on the first turn after it has been idle.
+    with urlopen(request, timeout=60) as response:
+        result = json.load(response)
+    return result["response"].strip().lower(), "local_model", {
+        "input_tokens": result.get("prompt_eval_count"),
+        "output_tokens": result.get("eval_count"),
+    }
+
+
+def classify_fee_followup(question, model, *, policy_excerpt="", card_year_spend=None):
+    prompt = (
+        "The previous topic was the customer's annual card fee waiver. Classify the next message. "
+        "Say shortfall if they ask how much more spending would qualify for the waiver. "
+        "Say credit if they ask what they can still charge right now. "
+        "Say ambiguous for vague follow-ups about spending more without a clear meaning. "
+        "Say unrelated if they switched topics. Return one of: shortfall, credit, ambiguous, unrelated.\n"
+        f"Customer message: {json.dumps(question)}"
+    )
+    local = (not model.startswith("gemini:") and (
+        not model.startswith("openai:")
+        or urlsplit(os.environ.get("OPENAI_BASE_URL", "")).hostname in {"127.0.0.1", "localhost", "::1"}
+    ))
+    if local and policy_excerpt:
+        prompt += "\nVerified context: " + json.dumps({
+            "waiver_policy": policy_excerpt, "card_year_spend_inr": card_year_spend,
+        })
+    try:
+        label, engine, usage = call_label_model(prompt, model)
+        if label in {"shortfall", "credit", "ambiguous", "unrelated"}:
+            return label, engine, usage
+    except (OSError, ValueError, KeyError):
+        pass
+    return "unrelated", "rules_fallback", {"error": "PrimaryModelUnavailableOrInvalid"}
 
 
 def classify(question, model, *, force_failure=False):
@@ -40,37 +216,9 @@ def classify(question, model, *, force_failure=False):
             f"Message: {json.dumps(question)}"
         )
         try:
-            if force_failure:
-                raise OSError("Simulated model failure")
-            if model.startswith("openai:"):
-                from openai import OpenAI, OpenAIError
-
-                try:
-                    result = OpenAI(timeout=8, max_retries=0).responses.create(
-                        model=model.removeprefix("openai:"), input=prompt, temperature=0, max_output_tokens=32,
-                    )
-                except OpenAIError:
-                    raise ValueError("Primary model unavailable") from None
-                label = result.output_text.strip().lower()
-                if label not in {*INTENTS, "unknown"}:
-                    raise ValueError("Unexpected model label")
-                return label, "openai", {
-                    "input_tokens": result.usage.input_tokens if result.usage else None,
-                    "output_tokens": result.usage.output_tokens if result.usage else None,
-                }
-            request = Request("http://127.0.0.1:11434/api/generate",
-                              data=json.dumps({"model": model, "prompt": prompt,
-                                               "stream": False, "options": {"temperature": 0}}).encode(),
-                              headers={"Content-Type": "application/json"})
-            with urlopen(request, timeout=8) as response:
-                result = json.load(response)
-            label = result["response"].strip().lower()
-            if label not in {*INTENTS, "unknown"}:
-                raise ValueError("Unexpected model label")
-            return label, "local_model", {
-                "input_tokens": result.get("prompt_eval_count"),
-                "output_tokens": result.get("eval_count"),
-            }
+            label, engine, usage = call_label_model(prompt, model, force_failure=force_failure)
+            label, usage = reconcile_intent(label, matches, usage)
+            return label, engine, usage
         except (OSError, ValueError, KeyError):
             pass
     label = matches[0] if len(matches) == 1 else "unknown"

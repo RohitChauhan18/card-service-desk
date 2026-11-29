@@ -2,6 +2,8 @@
 
 A React banking assistant that answers questions using supplied policy and synthetic account data. It cites its evidence, creates service requests, and saves conversations locally.
 
+[Watch the narrated demo and architecture walkthrough (MP4)](Card-Service-Desk-Demo.mp4)
+
 ## Architecture
 
 ```mermaid

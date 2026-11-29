@@ -61,6 +61,8 @@ python -m uvicorn banking.api:app --port 8501
 
 Try **Annual fee**, then ask “How much was I short?” Use **Test a failure** to demo retry or fallback. [Open the demo](http://127.0.0.1:8501/) · [API docs](http://127.0.0.1:8501/docs)
 
+For optional model configuration, copy `.env.example` to `.env` in `02_GenAI_LLM_Engineer` and set the values for your provider. Leaving both values blank uses the built-in intent rules when no model is configured in your shell.
+
 Set `BANKING_EMBEDDINGS=concept` to skip the first-run MiniLM download. Add `GEMINI_API_KEY` to the ignored `02_GenAI_LLM_Engineer/.env` and restart to enable Gemini 3.8 Flash. An explicit `BANKING_MODEL` overrides that default and can select `gemini:MODEL`, `openai:MODEL` with `OPENAI_API_KEY`, or a local Ollama model. Use synthetic questions with hosted providers.
 
 For local inference, start Ollama and run `ollama pull qwen2.5:1.5b`. Add `BANKING_MODEL=qwen2.5:1.5b` to the project’s `.env` and restart FastAPI. The backend calls Ollama on `127.0.0.1:11434` without an API key. A shell-level `BANKING_MODEL` takes precedence.

@@ -8,18 +8,26 @@ A React banking assistant that answers questions using supplied policy and synth
 
 ```mermaid
 flowchart LR
-    UI[React] <--> API[FastAPI] --> Graph[LangGraph]
+    UI[React] <--> API[FastAPI]
     API <--> History[(SQLite history)]
+    API --> Graph[LangGraph]
+    Graph --> Account[Account lookup]
     Graph --> Search[BM25 and Chroma] --> Policy[Policy Markdown]
-    Graph --> Tools[Account and request tools] --> Data[Account JSON and SQLite receipts]
+    Account --> Plan[Qwen plans from recent turns and evidence]
+    Search --> Plan
+    Plan --> Verify[Python verifies evidence and authorizes actions]
+    Verify --> Requests[Service request tool]
+    Verify --> Draft[Qwen drafts eligible read-only answers]
+    Draft --> Check[Grounding checks and up to two retries]
     Graph --> Trace[JSONL traces]
 ```
 
 ## Execution flow
 
-1. FastAPI restores the customer's thread. LangGraph handles greetings directly.
-2. Banking turns look up the account and combine keyword and vector rankings. Rules handle intent by default. An optional classifier falls back to those rules on failure.
-3. Python checks citations and policy precedence. It checks the selected customer before account lookup and requires a clear request or report for service actions. FastAPI streams progress and saves the validated reply.
+1. FastAPI restores up to three recent turns from the selected customer's conversation. LangGraph handles greetings and simple help directly.
+2. Banking turns look up the account and search policies with BM25 and Chroma. A short follow-up can use a relevant recent turn to improve the search.
+3. Local Qwen uses the question, recent turns, and evidence to propose an answer, clarification, or action. Credit-limit reviews also get a proposed policy rule and citation. Python verifies the applicable policy, calculations, and authorization before any service request.
+4. For eligible read-only turns, Qwen drafts the reply. The workflow can revise a rejected draft up to twice using the same evidence, then shows the verified cited claims if drafting fails. FastAPI streams progress and saves the reply.
 
 ## Tool design and usage
 
@@ -33,6 +41,10 @@ flowchart LR
 ## Key design decisions
 
 - **Grounding.** The demo and evaluator share a graph. Python reads supported values from cited passages and checks evidence against the index and tool output. Draft notes stay out of the index.
+- **Conversation planning.** Local Ollama receives the current question, up to three recent turns, and retrieved policy excerpts. It proposes an answer, clarification, or action. Python checks the plan against explicit intent and policy before answering or making a write. Without local Ollama, the existing intent rules and supported follow-ups remain available.
+- **Credit-limit policy interpretation.** Local Qwen proposes a rule and a citation from selected policy passages and account facts. Python verifies policy precedence, account dates, and mandatory restrictions before declining or referring. The trace records whether the proposal agreed with the verified result.
+- **Final replies.** Local Qwen can restate verified facts and focus on the part asked about. Figure checks and a separate groundedness check screen paraphrases. A rejected or unavailable draft falls back to the original cited claims.
+- **Retrieval checks.** Short follow-ups can use the most relevant recent turn to resolve references. The evaluation reports expected document coverage and exact cited-passage overlap in the top five separately from answer accuracy.
 - **Observability.** The UI shows retrieval, tools, and failures. Local reports include prompt version, latency, and tokens. A two-turn Qwen2.5 1.5B Ollama demo records model use and simulated fallback. With local weights, provider fees are zero and compute is separate. [Model and cost report](02_GenAI_LLM_Engineer/reports/model-demo.json)
 - **Scaling.** Cache retrieval per index version. A local 12-request check compares one and four workers. At 100× corpus size, apply tenant filters before ranking, isolate cache keys, and bound concurrency. [Concurrency report](02_GenAI_LLM_Engineer/reports/concurrency.json)
 
@@ -40,14 +52,14 @@ flowchart LR
 
 | Choice | Benefit | Trade-off |
 | --- | --- | --- |
-| LangGraph with an optional LLM classifier | Explicit workflow branches make policy checks, tool calls, and fallback easy to trace. | New intents and combinations need workflow changes. A credit review combined with another action still needs clarification. |
+| LangGraph with an optional local LLM planner | Explicit workflow branches make policy checks, tool calls, and fallback easy to trace. | New intents and combinations need workflow changes. A credit review combined with another action still needs clarification. |
 | BM25 + Chroma | Keyword search handles policy terms and IDs, while vector search helps with paraphrases. | Two rankings add indexing and tuning work. A retrieval miss can still prevent an answer. |
 | Policy-derived values and structured claims | Decisions can cite the passages and account fields they use. | Policy wording changes can break extraction. Test format changes alongside numerical updates. |
 | Local Ollama and SQLite | Local inference avoids per-token provider fees, and SQLite supports atomic request writes and retries. | Inference consumes host resources, and SQLite serializes writes. A multi-instance deployment would need shared storage and tenant isolation. |
 
 ## Trade-offs and limitations
 
-The local demo uses synthetic accounts and excludes production authentication and credit approvals because the fixtures and time box support service workflows. Both embedding modes passed **38 of 39 cases**, including all 12 original cases. Clear service actions get individual receipts in one transaction. A credit review combined with another action still requires clarification. With another day, I'd test unseen paraphrases and changed policy formats, where I least trust current behavior. [Combined CSV](02_GenAI_LLM_Engineer/evaluation/eval_seed.csv) · [Results](02_GenAI_LLM_Engineer/reports/evaluation.json) · [Traces](02_GenAI_LLM_Engineer/reports/minilm/traces.jsonl)
+The local demo uses synthetic accounts and excludes production authentication and credit approvals because the fixtures and time box support service workflows. Both embedding modes passed **38 of 39 cases**, including all 12 original cases. Clear service actions get individual receipts in one transaction. A credit review combined with another action still requires clarification. The latest local test run also passed **31 of 31 additional chat scenarios**, **40 of 40 account checks** across the ten demo customers, and **14 of 14 API tests**. In the Qwen + MiniLM evaluation, the top five results contained **21 of 28 expected document references** and **21 of 38 cited passages** across the measured cases. With another day, I'd improve retrieval on the missed policy passages and test unseen paraphrases and changed policy formats. [Combined CSV](02_GenAI_LLM_Engineer/evaluation/eval_seed.csv) · [Results](02_GenAI_LLM_Engineer/reports/evaluation.json) · [Traces](02_GenAI_LLM_Engineer/reports/minilm/traces.jsonl)
 
 ## Setup and run
 

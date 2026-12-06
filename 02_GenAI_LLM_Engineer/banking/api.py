@@ -35,7 +35,9 @@ SCENARIOS = (
 class ChatInput(BaseModel):
     customer_id: str
     question: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
-    previous_topic: Literal["annual", "travel_limit"] | None = None
+    previous_topic: Literal[
+        "annual", "interest", "travel_limit", "transaction_choice", "transaction_details", "transaction_recognized"
+    ] | None = None
     action_id: UUID | None = None
     conversation_id: UUID | None = None
     turn_id: UUID | None = None
@@ -107,11 +109,11 @@ def create_app(*, runtime=None, static_dir=ROOT / "frontend" / "dist"):
             "model_enabled": bool(runtime.model),
         }
 
-    def answer(payload, previous_topic, action_id, on_stage):
+    def answer(payload, previous_topic, action_id, on_stage, *, recent_context=()):
         try:
             response, trace = runtime.agent(payload.fault).ask_with_trace(
                 payload.customer_id, payload.question, previous_topic=previous_topic,
-                action_id=action_id.hex, on_stage=on_stage,
+                action_id=action_id.hex, on_stage=on_stage, recent_context=recent_context,
                 customer_first_name=runtime.customers[payload.customer_id]["first_name"],
             )
         except Exception as error:
@@ -122,16 +124,25 @@ def create_app(*, runtime=None, static_dir=ROOT / "frontend" / "dist"):
         if (previous_topic == "annual" and response["outcome"] == "clarify"
                 and classification.get("intent") not in {"annual", "fee_clarify", "available_credit"}):
             topic = None
+        if previous_topic == "interest" and classification and classification.get("intent") not in {
+            "interest", "interest_reduction",
+        }:
+            topic = None
         if response["outcome"] not in {"unavailable", "conversation", "clarify"}:
             topic = None
             if response["outcome"] == "answer":
-                if classification.get("intent") == "annual":
-                    topic = "annual"
+                if classification.get("intent") in {"annual", "interest"}:
+                    topic = classification["intent"]
                 elif ("get_account_state:current_limit" in response["sources"]
                       or classification.get("intent") == "travel_use") and (
                           previous_topic == "travel_limit" or has_travel_context(payload.question)
                       ):
                     topic = "travel_limit"
+        followup_topic = next((event["topic"] for event in trace["events"] if "topic" in event), None)
+        if followup_topic:
+            topic = followup_topic
+        elif previous_topic in {"transaction_choice", "transaction_details", "transaction_recognized"} and classification:
+            topic = topic if topic != previous_topic else None
         return {"response": response, "trace": trace, "topic": topic, "action_id": str(action_id)}
 
     def check_customer(customer_id):
@@ -185,7 +196,9 @@ def create_app(*, runtime=None, static_dir=ROOT / "frontend" / "dist"):
                     raise HTTPException(404, "The turn to retry isn't available.")
                 action_id = UUID(previous["action_id"])
                 topic = previous["previous_topic"]
-            result = answer(payload, topic, action_id, on_stage)
+            before_turn = str(payload.retry_of) if payload.retry_of else None
+            context = runtime.history.recent_context(conversation_id, before_turn=before_turn)
+            result = answer(payload, topic, action_id, on_stage, recent_context=context)
             turn = {**result, "id": turn_id, "question": payload.question, "previous_topic": topic}
             runtime.history.append(conversation_id, turn)
             return turn

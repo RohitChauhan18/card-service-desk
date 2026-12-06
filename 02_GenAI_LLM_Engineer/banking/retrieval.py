@@ -42,6 +42,26 @@ def concept_vector(text):
     return [float(len(words & aliases)) for aliases in CONCEPT_TERMS]
 
 
+CONTEXT_CUES = re.compile(r"\b(?:it|that|those|same|one|what about|how much more)\b", re.I)
+QUERY_STOP_WORDS = set(
+    "a an and are about can cani could does for has have how i in is it me my of on one or same "
+    "that the this those to was what when which will with would you your".split()
+)
+
+
+def contextualize_query(query, recent_context):
+    if not recent_context or not CONTEXT_CUES.search(query):
+        return query, None
+    focus = set(terms(query)) - QUERY_STOP_WORDS
+    # A specific term can point to an older turn. Recency breaks ties for
+    # pronoun-only follow-ups, where there is no useful term overlap.
+    index, turn = max(
+        enumerate(recent_context),
+        key=lambda item: (len(focus & set(terms(item[1]["question"]))), item[0]),
+    )
+    return f"{query} {turn['question']}", index
+
+
 @dataclass(frozen=True)
 class Passage:
     source: str

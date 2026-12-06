@@ -12,9 +12,10 @@ from langgraph.graph import END, START, StateGraph
 
 from .model import (
     NEGATED_ACTION, PROMPT_VERSION, action_requested, classify, classify_fee_followup, has_travel_context,
-    matching_intents,
+    draft_grounded_answer, interpret_transaction_reply, matching_intents, plan_banking_turn,
+    propose_limit_rule, select_policy_evidence, verify_grounded_answer,
 )
-from .retrieval import Index
+from .retrieval import Index, contextualize_query
 from .tools import CustomerNotFound, UpstreamTimeout, routing_hours
 
 ROUTING = "POL-SVC-006"
@@ -60,6 +61,11 @@ FEE_FOLLOWUP_CUE = re.compile(
 FEE_CHOICE = re.compile(r"\bdo you mean\b.*\bor\b.*\b(?:available|credit)\b", re.I)
 FEE_SPENDING = r"\b(?:use (?:my|the|this) card more|spend more|more spend(?:ing)?)\b"
 FEE_VAGUE_FOLLOWUP = r"\b(?:i can|can i|could i)\s+(?:you\s+)?more\b"
+RATE_REDUCTION_FOLLOWUP = re.compile(
+    r"\s*(?:(?:can|could) (?:it|(?:my|the) (?:card |interest )?rate) be (?:reduced|lowered)"
+    r"|(?:can|could|how can|how do) (?:i|you) (?:reduce|lower) (?:it|(?:my|the) (?:card |interest )?rate))[.!?]?\s*",
+    re.I,
+)
 CUSTOMER_REFERENCE = re.compile(r"\bCUST[\s_\-\u2010-\u2015]*(\d+)\b", re.I)
 CHAT_REPLIES = (
     (r"(?:hi|hello|hey|hiya|good morning|good afternoon|good evening)(?: there)?(?: how are you)?",
@@ -69,8 +75,8 @@ CHAT_REPLIES = (
      "conversation", "You're welcome. Let me know if you have another question about your card."),
     (r"got it|ok|okay", "conversation", "All right. Let me know if you'd like to check anything else."),
     (r"bye|goodbye|see you", "conversation", "Take care! I'm here if you need more help with your card."),
-    (r"help|can you help(?: me)?|i need (?:some )?help(?: with my card)?|what can you (?:do|help with)",
-     "clarify", "Of course. What's happening with your card? For example, are you checking a fee or asking about a transaction?"),
+    (r"help|(?:how )?can you help(?: me)?|what can you help(?: me)? with|i need (?:some )?help(?: with my card)?|what can you do",
+     "clarify", "I can help with card fees, transactions, credit limits, or KYC. What would you like to check?"),
 )
 
 
@@ -116,7 +122,7 @@ class Agent:
         return response
 
     def ask_with_trace(self, customer_id, question, *, previous_topic=None, action_id=None, on_stage=None,
-                       customer_first_name=""):
+                       customer_first_name="", recent_context=()):
         started = perf_counter()
         trace = {"trace_id": uuid4().hex, "prompt_version": PROMPT_VERSION,
                  "events": [], "input_tokens": 0, "output_tokens": 0}
@@ -130,8 +136,13 @@ class Agent:
             query = "Annual card fee waiver threshold and card-year spend" if followup else question
             if previous_topic == "travel_limit" and re.fullmatch(r"\s*both(?:\s+please)?[.!?]?\s*", question, re.I):
                 query = "Will my card work abroad and what is my current card limit?"
+            interest_followup = previous_topic == "interest" and bool(RATE_REDUCTION_FOLLOWUP.fullmatch(question))
+            if interest_followup:
+                query = "Can my card interest rate be reduced? Revolve rate product terms"
             state = {"turn": turn, "question": query, "original_question": question, "shortfall": followup,
-                     "spending_followup": spending_followup, "fee_context": fee_context}
+                     "spending_followup": spending_followup, "fee_context": fee_context,
+                     "interest_followup": interest_followup, "previous_topic": previous_topic,
+                     "recent_context": recent_context}
             if on_stage is None:
                 response = self.graph.invoke(state)["response"]
             else:
@@ -164,6 +175,10 @@ class GraphState(TypedDict, total=False):
     shortfall: bool
     spending_followup: bool
     fee_context: bool
+    interest_followup: bool
+    previous_topic: str | None
+    recent_context: tuple[dict[str, str], ...]
+    clarification_intent: str
     hits: tuple[str, ...]
     intent: str
     route: bool
@@ -315,7 +330,59 @@ class Turn:
                 self.trace["events"].append({"stage": "conversation", "intent": outcome})
                 salutation = f", {self.customer_first_name}" if self.customer_first_name else ""
                 return {"response": self.response(outcome, message.format(salutation=salutation))}
-        return {}
+        transaction = self.transaction_followup(state)
+        return {"response": transaction} if transaction is not None else {}
+
+    def transaction_followup(self, state):
+        question = state["original_question"]
+        text = " ".join(re.findall(r"\w+", question.casefold()))
+        topic = state["previous_topic"]
+        if re.fullmatch(r"(?:a |my |card )?transactions?|help with (?:a |my )?transaction", text):
+            return self.transaction_prompt(
+                "transaction_choice",
+                "Is this a charge you don't recognize, or a question about a purchase you made?",
+            )
+        if topic == "transaction_details" and not matching_intents(question) and re.match(
+            r"\s*(?:[?$]|inr\b|rs\b|\d|merchant\b|at\b|on\b|yesterday\b|today\b)", question, re.I,
+        ):
+            return self.transaction_prompt(
+                "transaction_details",
+                'If this is the charge you want to dispute, say "Please dispute this transaction."',
+            )
+        if topic != "transaction_choice":
+            return None
+        if re.fullmatch(r"(?:the )?first(?: one)?|(?:i )?(?:don t|do not) recogni[sz]e (?:it|this|that)", text):
+            choice = "unfamiliar"
+        elif re.fullmatch(r"(?:the )?second(?: one)?|i recogni[sz]e it|i made (?:it|the purchase)", text):
+            choice = "recognized"
+        elif matching_intents(question):
+            return None
+        else:
+            choice = "other"
+            model = self.agent.model
+            if model and not model.startswith(("gemini:", "openai:")) and not self.agent.force_model_failure:
+                try:
+                    choice, usage = interpret_transaction_reply(model, question)
+                    self.trace.update({key: usage.get(key, 0) for key in ("input_tokens", "output_tokens")})
+                    self.trace["events"].append({"stage": "transaction_interpretation", "engine": "local_model",
+                                                 "decision": choice if choice in {"unfamiliar", "recognized"} else "other"})
+                except (OSError, ValueError, KeyError, TypeError):
+                    self.trace["events"].append({"stage": "transaction_interpretation", "engine": "rules_fallback"})
+        if choice == "unfamiliar":
+            return self.transaction_prompt(
+                "transaction_details",
+                "Which charge was it? You can describe it by the merchant, date, or amount.",
+            )
+        if choice == "recognized":
+            return self.transaction_prompt(
+                "transaction_recognized",
+                "What would you like to know about the purchase? For example, you can ask about a foreign-currency fee.",
+            )
+        return None
+
+    def transaction_prompt(self, topic, message):
+        self.trace["events"].append({"stage": "conversation", "intent": "transaction_followup", "topic": topic})
+        return self.response("clarify", message)
 
     def clarify_fee_followup(self):
         return self.response("clarify", "Do you mean how much more you'd need to spend for the fee waiver, "
@@ -330,8 +397,12 @@ class Turn:
             state["shortfall"] or FEE_FOLLOWUP_CUE.search(state["original_question"])
         ):
             query += " annual card fee waiver threshold"
+        context_index = None
+        if not matching_intents(query):
+            query, context_index = contextualize_query(query, state["recent_context"])
         keyword, semantic, hits = self.agent.index.rankings(query)
         self.trace["events"].append({"stage": "retrieval", "passages": hits,
+                                     "context_turn_index": context_index,
                                      "keyword_matches": keyword, "semantic_matches": semantic,
                                      "embedding": self.agent.index.embedding_mode,
                                      "rejected_documents": self.agent.index.rejected,
@@ -348,7 +419,9 @@ class Turn:
             and not matching_intents(original)
         )
         intent = None
-        if state["fee_context"] and (FEE_CHOICE.search(original) or re.search(FEE_VAGUE_FOLLOWUP, original, re.I)):
+        if state["interest_followup"]:
+            intent, engine, usage = "interest_reduction", "rules", {}
+        elif state["fee_context"] and (FEE_CHOICE.search(original) or re.search(FEE_VAGUE_FOLLOWUP, original, re.I)):
             intent, engine, usage = "fee_clarify", "rules", {}
         elif contextual:
             excerpt = ""
@@ -370,13 +443,45 @@ class Turn:
             if intent:
                 usage["model_intent"] = label
         if intent is None:
-            intent, engine, usage = classify(state["question"], self.agent.model,
-                                             force_failure=self.agent.force_model_failure)
+            planned = self.plan_turn(state)
+            if planned is None:
+                intent, engine, usage = classify(state["question"], self.agent.model,
+                                                 force_failure=self.agent.force_model_failure)
+            else:
+                intent, usage, clarification = planned
+                engine = "local_model"
+                if clarification:
+                    updates["clarification_intent"] = clarification
         self.trace.update({key: usage.get(key, 0) for key in ("input_tokens", "output_tokens")})
         self.trace["events"].append({"stage": "classification", "engine": engine, "intent": intent,
                                      "latency_ms": round((perf_counter() - started) * 1000, 2),
                                      **{key: usage[key] for key in ("error", "model_intent", "decision") if key in usage}})
         return {"intent": intent, **updates}
+
+    def plan_turn(self, state):
+        model = self.agent.model
+        if not model or model.startswith(("gemini:", "openai:")) or self.agent.force_model_failure:
+            return None
+        question = state["question"]
+        explicit, engine, _ = classify(question, None)
+        if engine == "guard" or explicit == "compound":
+            return None
+        excerpts = {
+            source: self.agent.index.passages[source].text
+            for source in state["hits"][:8]
+        }
+        try:
+            plan, usage = plan_banking_turn(model, question, state["recent_context"], excerpts)
+        except (OSError, ValueError, KeyError, TypeError):
+            return None
+
+        intent, operation = plan["intent"], plan["operation"]
+        usage = {**usage, "model_intent": intent, "decision": f"plan_{operation}"}
+        if explicit != "unknown":
+            return explicit, usage, None
+        if operation == "answer" and intent in READ_ONLY_INTENTS and intent not in ACCOUNT_ONLY_INTENTS:
+            return intent, usage, None
+        return "unknown", usage, intent if operation == "clarify" else None
 
     def decide(self, state):
         try:
@@ -393,10 +498,138 @@ class Turn:
         response = state["response"]
         response["service_request"] = next(iter(self.requests), None)
         self.validate(response)
+        self.compose_read_only_reply(state, response)
         return {"response": response}
+
+    def compose_read_only_reply(self, state, response):
+        intent = state.get("intent")
+        model = self.agent.model
+        if (not model or model.startswith(("gemini:", "openai:")) or self.agent.force_model_failure
+                or response["outcome"] != "answer" or response["message"] or self.requests
+                or intent not in READ_ONLY_INTENTS or not response["claims"]):
+            return
+        if any(event.get("engine") == "rules_fallback" for event in self.trace["events"]):
+            return
+
+        claims = [claim["text"] for claim in response["claims"]]
+        excerpts = {
+            citation: self.sources[citation]["excerpt"]
+            for claim in response["claims"] for citation in claim["citations"]
+            if self.sources[citation]["kind"] == "policy"
+        }
+        started = perf_counter()
+        event = {"stage": "answer_generation", "engine": "local_model", "prompt_version": "grounded-reply-v3"}
+        question = state["original_question"]
+        verified = " ".join(claims)
+        numbers = r"\d+(?:[,.]\d+)*%?"
+        original_figures = set(re.findall(numbers, verified))
+        try:
+            for attempt in range(1, 4):
+                event["attempts"] = attempt
+                if attempt == 1:
+                    draft, usage = draft_grounded_answer(model, question, claims, excerpts)
+                else:
+                    feedback = (
+                        "Use only the verified claims. Check the subject, units, figures, and conclusion."
+                        if attempt == 2 else "Copy the verified claims exactly as one paragraph."
+                    )
+                    draft, usage = draft_grounded_answer(model, question, claims, excerpts, retry_feedback=feedback)
+                self.add_tokens(usage)
+                draft_figures = set(re.findall(numbers, draft))
+                supported = draft.casefold() == verified.casefold()
+                valid = (
+                    10 <= len(draft) <= 600 and "\n" not in draft
+                    and draft_figures <= original_figures and (draft_figures or not original_figures)
+                    and not re.search(r"<|>|https?://", draft, re.I)
+                )
+                if intent == "annual" and not supported:
+                    valid = valid and not re.search(r"\b(?:waived|charged|only pay|will pay)\b", draft, re.I)
+                if valid and not supported:
+                    supported, verification_usage = verify_grounded_answer(model, question, claims, draft)
+                    self.add_tokens(verification_usage)
+                if valid and supported:
+                    response["message"] = draft if draft.casefold() != verified.casefold() else ""
+                    event["decision"] = "accepted"
+                    return
+            event["decision"] = "template_fallback"
+            event["error"] = "DraftValidationFailed"
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            event["decision"] = "template_fallback"
+            event["error"] = type(error).__name__
+        finally:
+            event["latency_ms"] = round((perf_counter() - started) * 1000, 2)
+            self.trace["events"].append(event)
+
+    def add_tokens(self, usage):
+        for key in ("input_tokens", "output_tokens"):
+            count = usage.get(key)
+            if self.trace[key] is not None:
+                self.trace[key] = self.trace[key] + count if count is not None else None
+
+    def answer_policy_question(self, state):
+        question = state["original_question"]
+        if not re.search(r"\b(?:policy|foreign|fees?|charges?|cost|markup|waiv\w*)\b", question, re.I):
+            return None
+        broad_foreign = (
+            re.search(r"\bforeign (?:card )?policy\b", question, re.I)
+            and not re.search(r"\b(?:fees?|charges?|cost|markup|insurance)\b", question, re.I)
+        )
+        clarification = (
+            "Are you asking about the foreign-currency markup or using your card abroad?"
+            if broad_foreign else "Which card fee or policy would you like me to explain?"
+        )
+        model = self.agent.model
+        if not model or model.startswith(("gemini:", "openai:")) or self.agent.force_model_failure:
+            return self.response("clarify", clarification) if broad_foreign else None
+
+        # This path can quote general fee policy. Account-specific entitlements
+        # and service actions still go through their dedicated handlers.
+        passages = self.agent.index.passages
+        excerpts = {
+            source: passages[source].text
+            for source in state["hits"]
+            if passages[source].document_id == FEE
+            and passages[source].text.startswith("| ")
+            and not passages[source].text.startswith("| Annual card fee")
+        }
+        if not excerpts:
+            return self.response("clarify", clarification) if broad_foreign else None
+
+        started = perf_counter()
+        event = {"stage": "policy_reasoning", "engine": "local_model"}
+        try:
+            selection, usage = select_policy_evidence(model, question, excerpts)
+            for key in ("input_tokens", "output_tokens"):
+                count = usage.get(key)
+                if self.trace[key] is not None:
+                    self.trace[key] = self.trace[key] + count if count is not None else None
+            if broad_foreign or selection.casefold() == "clarify":
+                event["decision"] = "clarify"
+                return self.response("clarify", clarification)
+            if selection in excerpts:
+                passage = passages[selection]
+                self.sources[selection] = {"kind": "policy", "excerpt": passage.text,
+                                           "version": passage.version}
+                label, terms = (cell.strip() for cell in passage.text.strip("|").split("|", 1))
+                self.claim(f"{label}: {terms}.", selection)
+                event["decision"] = "answer"
+                return self.response("answer", "")
+            event["decision"] = "unsupported"
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            event["decision"] = "fallback"
+            event["error"] = type(error).__name__
+        finally:
+            event["latency_ms"] = round((perf_counter() - started) * 1000, 2)
+            self.trace["events"].append(event)
+        return self.response("clarify", clarification) if broad_foreign else None
 
     def decide_response(self, state):
         question, intent, hits = (state[key] for key in ("question", "intent", "hits"))
+        if intent == "interest_reduction":
+            if any(source.startswith(PRODUCT) for source in hits):
+                self.product_claims("interest")
+            return self.response("refuse", "The available card policy does not say whether your interest rate "
+                                 "can be reduced. I can't confirm a lower rate from that policy.")
         if intent == "fee_clarify":
             return self.clarify_fee_followup()
         if intent == "available_credit":
@@ -449,7 +682,17 @@ class Turn:
             self.route("GENERAL", "Travel insurance coverage review")
             return self.response("refuse", "I couldn't verify whether your card can include travel insurance. "
                                  "I've sent your question to our service team for review.")
+        if intent == "unknown" or re.search(r"\bforeign (?:card )?policy\b", question, re.I):
+            policy_reply = self.answer_policy_question(state)
+            if policy_reply is not None:
+                return policy_reply
         if intent == "unknown":
+            clarification = state.get("clarification_intent")
+            if clarification in SERVICE_GUIDANCE:
+                topic, _ = SERVICE_GUIDANCE[clarification]
+                return self.response("clarify", f"Are you asking how a {topic} works, or do you want help with a specific issue?")
+            if clarification in {"interest", "balance", "minimum_due", "due_date", "limit", "current_limit"}:
+                return self.response("clarify", "Are you asking about your card rate, statement balance, payment due date, or credit limit?")
             if re.search(r"\b(?:my card|card problem|card issue)\b", question, re.I):
                 return self.response("clarify", "Is this about an unfamiliar charge, a lost or stolen card, or a fee?")
             return self.response("clarify", "Could you tell me a little more about what you'd like to check? "
@@ -603,20 +846,88 @@ class Turn:
         months, = self.policy_values(source, r"fewer than (\d+) months")
         return int(months), source
 
+    def propose_limit_policy(self):
+        model = self.agent.model
+        if not model or model.startswith(("openai:", "gemini:")) or self.agent.force_model_failure:
+            return None
+        if any(event.get("engine") == "rules_fallback" for event in self.trace["events"]):
+            return None
+        passages = self.agent.index.passages
+        needles = (
+            (LIMIT, "approved in the preceding"),
+            (LIMIT, "unresolved dispute"),
+            ("POL-CRD-011", "months after"),
+            ("POL-CRD-011", "prevails"),
+            ("POL-CON-004", "declined regardless"),
+            ("POL-CRD-003", "months of internal repayment history"),
+            ("POL-CRD-003", "credit officer"),
+            (KYC, "re-kyc is due every"),
+            (KYC, "overdue by more"),
+            (KYC, "may not be increased"),
+        )
+        excerpts = {
+            source: passage.text
+            for source, passage in passages.items()
+            if any(passage.document_id == doc and needle in passage.text.lower() for doc, needle in needles)
+        }
+        facts = {key: self.account[key] for key in (
+            "vulnerable_flag", "open_dispute", "kyc_last_done", "kyc_risk_band",
+            "last_limit_increase_date", "months_repayment_history",
+        )}
+        as_of = self.agent.as_of
+        facts["as_of"] = as_of.isoformat()
+        if facts["last_limit_increase_date"]:
+            last_increase = date.fromisoformat(facts["last_limit_increase_date"])
+            months = (as_of.year - last_increase.year) * 12 + as_of.month - last_increase.month
+            facts["completed_months_since_increase"] = months - (as_of < add_months(last_increase, months))
+        started = perf_counter()
+        event = {"stage": "limit_policy_interpretation", "engine": "local_model"}
+        self.trace["events"].append(event)
+        try:
+            proposal, usage = propose_limit_rule(model, facts, excerpts)
+            self.add_tokens(usage)
+            rule, source = proposal["rule"], proposal["source"]
+            if not isinstance(rule, str) or not isinstance(source, str) or (source != "none" and source not in excerpts):
+                raise ValueError("Invalid policy proposal")
+            event.update(proposed_rule=rule, proposed_source=source)
+            return event
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            event.update(decision="rules_fallback", error=type(error).__name__)
+            return None
+        finally:
+            event["latency_ms"] = round((perf_counter() - started) * 1000, 2)
+
+    def verify_limit_policy(self, proposal, rule, governing_source="none", *supporting_sources):
+        if proposal is not None:
+            agreement = (
+                proposal["proposed_rule"] == rule
+                and proposal["proposed_source"] in (governing_source, *supporting_sources)
+            )
+            proposal.update(verified_rule=rule, governing_source=governing_source,
+                            decision="accepted" if agreement else "rules_fallback")
+            if agreement:
+                return proposal["proposed_source"]
+        return governing_source
+
     def limit(self):
+        proposal = self.propose_limit_policy()
         account = self.account
         if account["vulnerable_flag"]:
+            source = self.policy("POL-CON-004", "declined regardless")
+            cited = self.verify_limit_policy(proposal, "customer_safeguards", source)
             self.claim("An increase isn't available under the safeguards that apply to your account.",
-                       self.policy("POL-CON-004", "declined regardless"), self.account_field("vulnerable_flag"))
+                       cited, self.account_field("vulnerable_flag"))
         elif account["open_dispute"]:
+            source = self.policy(LIMIT, "unresolved dispute")
+            cited = self.verify_limit_policy(proposal, "open_dispute", source)
             self.claim("We can't increase your limit while an open dispute remains on your account.",
-                       self.policy(LIMIT, "unresolved dispute"), self.policy(DISPUTE, "No credit limit increase"),
+                       cited, self.policy(DISPUTE, "No credit limit increase"),
                        self.account_field("open_dispute"), self.policy(GOVERNANCE, "AA04"))
         else:
-            return self.review_limit()
+            return self.review_limit(proposal)
         return self.response("decline_with_reason", "")
 
-    def review_limit(self):
+    def review_limit(self, proposal):
         account = self.account
         _, due, first, grace_source = self.kyc_refresh()
         grace, = self.policy_values(grace_source, r"overdue by more than (\d+) days")
@@ -624,10 +935,12 @@ class Turn:
         cooldown, = self.policy_values(cooldown_source, r"preceding (\d+) months")
         increased = account["last_limit_increase_date"]
         if self.agent.as_of > due + timedelta(days=int(grace)):
+            restriction = self.policy(KYC, "may not be increased")
+            cited = self.verify_limit_policy(proposal, "kyc_overdue", restriction, first, grace_source)
             self.claim("The information we hold needs to be refreshed before your limit can be increased. "
                        "Your account is not frozen solely because of this.",
                        first, grace_source,
-                       self.policy("POL-KYC-008", "may not be increased"),
+                       restriction, cited,
                        self.policy("POL-KYC-008", "not frozen"), self.policy(GOVERNANCE, "AA06"),
                        self.account_field("kyc_last_done"), self.account_field("kyc_risk_band"))
         elif increased and self.agent.as_of < add_months(date.fromisoformat(increased), int(cooldown)):
@@ -637,23 +950,27 @@ class Turn:
                                              self.sources[cooldown_source]["excerpt"],
                                              self.agent.index.evidence("POL-CRD-011", "months after").text,
                                          ]})
+            cited = self.verify_limit_policy(proposal, "cooldown", cooldown_source)
             self.claim(f"Your limit was increased within the last {cooldown} months, so another increase isn't available yet.",
-                       cooldown_source, self.policy(GOVERNANCE, "AA05"),
+                       cited, self.policy(GOVERNANCE, "AA05"),
                        self.account_field("last_limit_increase_date"))
         else:
-            return self.refer_limit()
+            return self.refer_limit(proposal)
         return self.response("decline_with_reason", "")
 
-    def refer_limit(self):
+    def refer_limit(self, proposal):
         cutoff, history_source = self.thin_file_cutoff()
         if self.account["months_repayment_history"] < cutoff:
+            officer_source = self.policy("POL-CRD-003", "credit officer")
+            cited = self.verify_limit_policy(proposal, "thin_file", officer_source, history_source)
             cap_source = self.policy("POL-CRD-003", "the existing limit")
             cap, = self.policy_values(cap_source, r"capped at ([\d.]+)x")
             self.claim("Your account has limited repayment history. A credit officer needs to review the request. "
                        f"If the thin-file rule applies, the revised limit is capped at {cap} times your current limit.",
-                       history_source, cap_source, self.policy("POL-CRD-003", "credit officer"),
+                       history_source, cap_source, officer_source, cited,
                        self.account_field("months_repayment_history"))
             self.route("CREDIT_OPS", "Limited history credit officer review")
             return self.response("answer", "")
+        self.verify_limit_policy(proposal, "officer_review")
         self.route("CREDIT_OPS", "Credit limit eligibility review")
         return self.response("raise_request", "A credit officer can review your request.")

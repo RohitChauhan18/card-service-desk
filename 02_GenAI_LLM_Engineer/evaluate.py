@@ -46,6 +46,29 @@ def verify(case, response):
     return result
 
 
+def retrieval_result(case, response, trace):
+    if case["fault"] in {"retrieval_miss", "timeout", "known_failure"}:
+        return None
+    expected = {
+        doc.strip() for doc in case["grounding_docs"].split(",")
+        if doc.strip() and doc.strip() != "POL-OPS-012"
+    }
+    if not expected:
+        return None
+    hit_ids = next((event["passages"] for event in trace["events"] if event["stage"] == "retrieval"), ())
+    top_five = {source.split(":", 1)[0] for source in hit_ids[:5]}
+    cited = {
+        source for claim in response["claims"] for source in claim["citations"]
+        if source.split(":", 1)[0] in expected
+    }
+    return {
+        "expected_documents": sorted(expected),
+        "documents_found_at_5": sorted(expected & top_five),
+        "cited_passages": sorted(cited),
+        "cited_passages_found_at_5": sorted(cited.intersection(hit_ids[:5])),
+    }
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--out", type=Path, default=ROOT / "reports")
@@ -74,10 +97,20 @@ def main():
                 if not any(event.get("engine") == "rules_fallback" for event in trace["events"]):
                     issues.append("Fallback was not observed")
             results.append({"case_id": case["case_id"], "fault": fault, "passed": not issues,
-                            "issues": issues, "response": response})
+                            "issues": issues, "response": response,
+                            "retrieval": retrieval_result(case, response, trace)})
     passed = sum(row["passed"] for row in results)
     report = {"passed": passed, "total": len(results), "pass_rate": passed / len(results),
               "as_of": "2026-11-28", "model": args.model, "embeddings": args.embeddings, "cases": results}
+    retrieval = [row["retrieval"] for row in results if row["retrieval"] is not None]
+    report["retrieval_at_5"] = {
+        "cases": len(retrieval),
+        "expected_documents": sum(len(row["expected_documents"]) for row in retrieval),
+        "documents_found": sum(len(row["documents_found_at_5"]) for row in retrieval),
+        "cited_passages": sum(len(row["cited_passages"]) for row in retrieval),
+        "cited_passages_found": sum(len(row["cited_passages_found_at_5"]) for row in retrieval),
+    }
+    print("Retrieval at 5:", json.dumps(report["retrieval_at_5"]))
     (args.out / "evaluation.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print(f"{passed}/{len(results)} passed ({passed / len(results):.1%})")
     unexpected = False

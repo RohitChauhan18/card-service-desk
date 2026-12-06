@@ -55,6 +55,26 @@ class History:
             """, (conversation_id,))
             return {**dict(row), "turns": [json.loads(turn["payload"]) for turn in turns]}
 
+    def recent_context(self, conversation_id, *, before_turn=None):
+        with closing(self.connect()) as connection:
+            rows = connection.execute("""
+                SELECT payload FROM chat_turns
+                WHERE conversation_id = ? AND (
+                    ? IS NULL OR rowid < (
+                        SELECT rowid FROM chat_turns WHERE conversation_id = ? AND id = ?
+                    )
+                )
+                ORDER BY rowid DESC LIMIT 3
+            """, (conversation_id, before_turn, conversation_id, before_turn)).fetchall()
+        context = []
+        for row in reversed(rows):
+            turn = json.loads(row["payload"])
+            reply = turn.get("response", {})
+            facts = " ".join(claim["text"] for claim in reply.get("claims", []))
+            context.append({"question": turn["question"][:500],
+                            "reply": " ".join((reply.get("message", ""), facts)).strip()[:800]})
+        return tuple(context)
+
     def open(self, customer_id, conversation_id, question):
         now = datetime.now(timezone.utc).isoformat()
         title = " ".join(question.split())

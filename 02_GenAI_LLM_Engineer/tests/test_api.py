@@ -1,7 +1,6 @@
 import json
 import os
 import sqlite3
-from dataclasses import replace
 import unittest
 from contextlib import closing
 from dataclasses import replace
@@ -19,6 +18,170 @@ from banking.model import GEMINI_ENDPOINT, call_label_model, classify_fee_follow
 
 
 class ApiTest(unittest.TestCase):
+    def test_retrieval_anchors_followups_without_overriding_a_topic_switch(self):
+        with (
+            TemporaryDirectory() as directory,
+            patch("banking.retrieval.chromadb.PersistentClient",
+                  side_effect=lambda path, settings: chromadb.EphemeralClient(settings=settings)),
+        ):
+            agent = DemoRuntime(Path(directory), "concept", model=None, delay=0).agent("normal")
+            context = (
+                {"question": "What is the cash advance fee?", "reply": "The minimum is INR 500."},
+                {"question": "What is the foreign currency markup?", "reply": "It is 3.5%."},
+            )
+            _, trace = agent.ask_with_trace("CUST-2000", "Does that cash fee have a minimum?",
+                                            recent_context=context)
+            retrieval = next(event for event in trace["events"] if event["stage"] == "retrieval")
+            self.assertEqual(retrieval["context_turn_index"], 0)
+            self.assertIn("POL-FEE-007:L10", retrieval["passages"][:5])
+
+            reply, trace = agent.ask_with_trace("CUST-2000", "What is my card interest rate?",
+                                               recent_context=context)
+            retrieval = next(event for event in trace["events"] if event["stage"] == "retrieval")
+            self.assertIsNone(retrieval["context_turn_index"])
+            self.assertIn("3.1%", reply["claims"][0]["text"])
+
+    def test_limit_policy_proposal_cannot_override_governing_cooldown(self):
+        with (
+            TemporaryDirectory() as directory,
+            patch("banking.retrieval.chromadb.PersistentClient",
+                  side_effect=lambda path, settings: chromadb.EphemeralClient(settings=settings)),
+            patch("banking.agent.plan_banking_turn", return_value=({"operation": "action", "intent": "limit"}, {})),
+            patch("banking.agent.propose_limit_rule") as propose,
+        ):
+            from datetime import date
+
+            agent = DemoRuntime(Path(directory), "concept", model="local-demo", delay=0).agent("normal")
+            agent.as_of = date(2026, 11, 28)
+            passages = agent.index.passages
+            governing = next(key for key, passage in passages.items()
+                             if passage.document_id == "POL-CRD-001" and "approved in the preceding" in passage.text)
+            superseded = next(key for key, passage in passages.items()
+                              if passage.document_id == "POL-CRD-011" and "months after" in passage.text)
+            for source, decision in ((governing, "accepted"), (superseded, "rules_fallback")):
+                propose.return_value = ({"rule": "cooldown", "source": source}, {})
+                reply, trace = agent.ask_with_trace("CUST-2001", "Please review my credit limit.")
+                self.assertEqual(reply["outcome"], "decline_with_reason")
+                self.assertFalse(reply["service_requests"])
+                self.assertIn(governing, reply["claims"][0]["citations"])
+                event = next(item for item in trace["events"] if item["stage"] == "limit_policy_interpretation")
+                self.assertEqual(event["decision"], decision)
+                self.assertEqual(event["governing_source"], governing)
+                self.assertIn(superseded, propose.call_args.args[2])
+
+    def test_planner_resolves_a_followup_and_cannot_authorize_a_write(self):
+        with (
+            TemporaryDirectory() as directory,
+            patch("banking.retrieval.chromadb.PersistentClient",
+                  side_effect=lambda path, settings: chromadb.EphemeralClient(settings=settings)),
+            patch("banking.agent.plan_banking_turn") as plan,
+            patch("banking.agent.draft_grounded_answer", side_effect=OSError),
+            patch("banking.agent.select_policy_evidence", return_value=("unsupported", {})),
+        ):
+            runtime = DemoRuntime(Path(directory), "concept", model="local-demo", delay=0)
+            client = TestClient(create_app(runtime=runtime, static_dir=None))
+            thread = str(uuid4())
+
+            def ask(question):
+                result = client.post("/api/chat", json={
+                    "customer_id": "CUST-2000", "question": question, "conversation_id": thread,
+                })
+                self.assertEqual(result.status_code, 200, result.text)
+                return result.json()["response"]
+
+            plan.return_value = ({"operation": "answer", "intent": "cash"}, {})
+            ask("What is the cash advance fee?")
+            followup = ask("Does that have a minimum?")
+            self.assertEqual(followup["outcome"], "answer")
+            self.assertIn("INR 500", followup["claims"][0]["text"])
+            _, _, context, excerpts = plan.call_args.args
+            self.assertEqual(context[-1]["question"], "What is the cash advance fee?")
+            self.assertTrue(any(key.startswith("POL-FEE-007:") for key in excerpts))
+
+            plan.return_value = ({"operation": "action", "intent": "replacement"}, {})
+            reply = ask("Please do it")
+            self.assertEqual(reply["outcome"], "clarify")
+            self.assertEqual(reply["service_requests"], [])
+
+    def test_unknown_policy_question_uses_only_retrieved_evidence(self):
+        with (
+            TemporaryDirectory() as directory,
+            patch("banking.retrieval.chromadb.PersistentClient",
+                  side_effect=lambda path, settings: chromadb.EphemeralClient(settings=settings)),
+            patch("banking.agent.classify", return_value=("unknown", "local_model", {})),
+            patch("banking.agent.select_policy_evidence") as select,
+        ):
+            agent = DemoRuntime(Path(directory), "concept", model="local-demo", delay=0).agent("normal")
+            question = "What does policy say about the cost of a duplicate statement?"
+            select.return_value = ("POL-FEE-007:L12", {})
+            answer = agent.ask("CUST-2000", question)
+            self.assertIn("POL-FEE-007:L12", select.call_args.args[2])
+            self.assertIn("100 for physical", answer["claims"][0]["text"])
+            self.assertEqual(answer["service_requests"], [])
+            select.return_value = ("POL-OTHER:L999", {})
+            answer = agent.ask("CUST-2000", question)
+            self.assertEqual(answer["outcome"], "clarify")
+            self.assertEqual(answer["sources"], {})
+            answer = agent.ask("CUST-2000", "I want to know about the foreign policy")
+            self.assertIn("foreign-currency markup", answer["message"])
+            self.assertEqual(answer["service_requests"], [])
+
+    def test_local_model_drafts_from_verified_facts_and_falls_back(self):
+        with (
+            TemporaryDirectory() as directory,
+            patch("banking.retrieval.chromadb.PersistentClient",
+                  side_effect=lambda path, settings: chromadb.EphemeralClient(settings=settings)),
+            patch("banking.agent.classify", return_value=("annual", "local_model", {"input_tokens": 5})),
+            patch("banking.agent.draft_grounded_answer") as draft,
+            patch("banking.agent.verify_grounded_answer", return_value=(
+                True, {"input_tokens": 8, "output_tokens": 3},
+            )) as verify,
+        ):
+            agent = DemoRuntime(Path(directory), "concept", model="local-demo", delay=0).agent("normal")
+            draft.return_value = (
+                "Here's what your account shows: Your Signature card-year spend of INR 162,000 "
+                "is below the INR 400,000 annual-fee waiver threshold.",
+                {"input_tokens": 20, "output_tokens": 10},
+            )
+            response, trace = agent.ask_with_trace("CUST-2000", "Was my annual fee waived?")
+            self.assertEqual(response["message"], draft.return_value[0])
+            self.assertEqual(trace["input_tokens"], 33)
+            verify.assert_called_once()
+            self.assertEqual(trace["events"][-1]["decision"], "accepted")
+            _, _, claims, excerpts = draft.call_args.args
+            self.assertIn("162,000", claims[0])
+            self.assertTrue(any(key.startswith("POL-FEE-007:") for key in excerpts))
+            self.assertTrue(response["claims"][0]["citations"])
+
+            draft.return_value = (
+                "Yes, your annual fee was waived because your card-year spend of INR 162,000 "
+                "is below the INR 400,000 annual-fee waiver threshold.",
+                {"input_tokens": 20, "output_tokens": 10},
+            )
+            response, trace = agent.ask_with_trace("CUST-2000", "Was my annual fee waived?")
+            self.assertEqual(response["message"], "")
+            self.assertIn("400,000", response["claims"][0]["text"])
+            self.assertEqual(trace["events"][-1]["decision"], "template_fallback")
+
+            draft.return_value = ("Your spending exceeds INR 400,000, with INR 162,000 recorded.", {})
+            verify.return_value = (False, {})
+            response, trace = agent.ask_with_trace("CUST-2000", "Was my annual fee waived?")
+            self.assertEqual(response["message"], "")
+            self.assertEqual(trace["events"][-1]["decision"], "template_fallback")
+            self.assertEqual(verify.call_count, 4)
+            self.assertEqual(trace["events"][-1]["attempts"], 3)
+
+            verify.return_value = (True, {})
+            draft.reset_mock()
+            draft.side_effect = [
+                ("The fee was waived on INR 162,000 of spend against INR 400,000.", {}),
+                ("Your spend of INR 162,000 is below the INR 400,000 threshold.", {}),
+            ]
+            response, trace = agent.ask_with_trace("CUST-2000", "Was my annual fee waived?")
+            self.assertIn("is below", response["message"])
+            self.assertEqual(trace["events"][-1]["attempts"], 2)
+            self.assertIn("retry_feedback", draft.call_args.kwargs)
+
     def test_gemini_uses_project_key_and_reports_tokens(self):
         with TemporaryDirectory() as directory:
             env_file = Path(directory) / ".env"
@@ -103,6 +266,7 @@ class ApiTest(unittest.TestCase):
                 ("I don't recognize a charge on my card.", "DISPUTES"),
                 ("My wallet was stolen and the card was inside.", "CARDS_URGENT"),
                 ("My wallet was stolen with my card inside.", "CARDS_URGENT"),
+                ("\u201cSomeone used my card for a purchase I didn\u2019t make.\u201d", "DISPUTES"),
                 ("A charge I never made appeared on my card.", "DISPUTES"),
             ):
                 with self.subTest(question=question):
@@ -165,6 +329,34 @@ class ApiTest(unittest.TestCase):
             shortfall = ask("How much was I short?", previous_topic=fee["topic"])
             self.assertIn("238,000", shortfall["response"]["claims"][-1]["text"])
             self.assertTrue(shortfall["response"]["sources"])
+            help_thread = str(uuid4())
+            help_reply = ask("How can you help me", conversation_id=help_thread)["response"]
+            self.assertIn("credit limits", help_reply["message"])
+            for _ in range(2):
+                transaction = ask("transaction", conversation_id=help_thread)["response"]
+                self.assertIn("charge you don't recognize", transaction["message"])
+                self.assertIsNone(transaction["service_request"])
+            unfamiliar = ask("I don't recognize it", conversation_id=help_thread)
+            self.assertEqual(unfamiliar["topic"], "transaction_details")
+            self.assertIn("merchant, date, or amount", unfamiliar["response"]["message"])
+            self.assertIsNone(unfamiliar["response"]["service_request"])
+            details = ask("INR 500 at a shop yesterday", conversation_id=help_thread)
+            self.assertIn("Please dispute this transaction", details["response"]["message"])
+            self.assertIsNone(details["response"]["service_request"])
+            purchase_thread = str(uuid4())
+            ask("transaction", conversation_id=purchase_thread)
+            purchase = ask("the second one", conversation_id=purchase_thread)["response"]
+            self.assertIn("What would you like to know about the purchase?", purchase["message"])
+            self.assertIsNone(purchase["service_request"])
+            interest_thread = str(uuid4())
+            interest = ask("What's my card interest rate?", conversation_id=interest_thread)
+            self.assertEqual(interest["topic"], "interest")
+            reduced = ask("can it be reduced", conversation_id=interest_thread)["response"]
+            self.assertIn("whether your interest rate can be reduced", reduced["message"])
+            self.assertIn("POL-PRD-010:L8", reduced["sources"])
+            self.assertIsNone(reduced["service_request"])
+            no_context = ask("can it be reduced")["response"]
+            self.assertNotIn("interest rate", no_context["message"])
             travel_thread = str(uuid4())
             limit = ask("I am going to sigapore i want to what is my card limit", conversation_id=travel_thread)
             self.assertEqual(limit["topic"], "travel_limit")

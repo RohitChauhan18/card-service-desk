@@ -199,6 +199,9 @@ function Turn({ turn, selected, onInspect }) {
   const { response, question } = turn;
   const { service_request: receipt, service_requests, claims, sources } = response || {};
   const receipts = service_requests ?? (receipt ? [receipt] : []);
+  const hasAcceptedDraft = Boolean(response?.message && turn.trace?.events?.some(
+    (event) => event.stage === "answer_generation" && event.decision === "accepted"
+  ));
   return <article className="turn">
     <div className="question">{question}</div>
     <div className="answer-row">
@@ -209,7 +212,7 @@ function Turn({ turn, selected, onInspect }) {
         {response?.message && <p>{response.message}</p>}
         {claims?.filter((claim) => !claim.citations.some((id) => id.startsWith("raise_service_request:receipt"))).map((claim, index) => (
           <div className="claim" key={index}>
-            <p>{claim.text}</p>
+            {!hasAcceptedDraft && claim.text.trim() !== response?.message?.trim() && <p>{claim.text}</p>}
             {claim.citations.filter((id) => sources[id]?.kind === "policy").map((id) => (
               <button className="citation" title="Inspect policy source" key={id}
                 onClick={() => onInspect(turn, "sources", id)}><BookOpen size={13} />{id}</button>

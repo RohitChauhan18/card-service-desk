@@ -1,5 +1,7 @@
 name: Banking agent evaluation
 on: [push, pull_request]
+permissions:
+  contents: read
 jobs:
   evaluate:
     runs-on: ubuntu-latest

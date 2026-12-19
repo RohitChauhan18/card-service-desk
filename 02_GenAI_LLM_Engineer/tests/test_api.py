@@ -10,7 +10,6 @@ from types import SimpleNamespace
 from unittest.mock import patch
 from uuid import uuid4
 
-import chromadb
 from fastapi.testclient import TestClient
 
 from banking.api import DemoRuntime, create_app
@@ -21,8 +20,6 @@ class ApiTest(unittest.TestCase):
     def test_retrieval_anchors_followups_without_overriding_a_topic_switch(self):
         with (
             TemporaryDirectory() as directory,
-            patch("banking.retrieval.chromadb.PersistentClient",
-                  side_effect=lambda path, settings: chromadb.EphemeralClient(settings=settings)),
         ):
             agent = DemoRuntime(Path(directory), "concept", model=None, delay=0).agent("normal")
             context = (
@@ -44,8 +41,6 @@ class ApiTest(unittest.TestCase):
     def test_limit_policy_proposal_cannot_override_governing_cooldown(self):
         with (
             TemporaryDirectory() as directory,
-            patch("banking.retrieval.chromadb.PersistentClient",
-                  side_effect=lambda path, settings: chromadb.EphemeralClient(settings=settings)),
             patch("banking.agent.plan_banking_turn", return_value=({"operation": "action", "intent": "limit"}, {})),
             patch("banking.agent.propose_limit_rule") as propose,
         ):
@@ -72,8 +67,6 @@ class ApiTest(unittest.TestCase):
     def test_planner_resolves_a_followup_and_cannot_authorize_a_write(self):
         with (
             TemporaryDirectory() as directory,
-            patch("banking.retrieval.chromadb.PersistentClient",
-                  side_effect=lambda path, settings: chromadb.EphemeralClient(settings=settings)),
             patch("banking.agent.plan_banking_turn") as plan,
             patch("banking.agent.draft_grounded_answer", side_effect=OSError),
             patch("banking.agent.select_policy_evidence", return_value=("unsupported", {})),
@@ -106,8 +99,6 @@ class ApiTest(unittest.TestCase):
     def test_unknown_policy_question_uses_only_retrieved_evidence(self):
         with (
             TemporaryDirectory() as directory,
-            patch("banking.retrieval.chromadb.PersistentClient",
-                  side_effect=lambda path, settings: chromadb.EphemeralClient(settings=settings)),
             patch("banking.agent.classify", return_value=("unknown", "local_model", {})),
             patch("banking.agent.select_policy_evidence") as select,
         ):
@@ -129,8 +120,6 @@ class ApiTest(unittest.TestCase):
     def test_local_model_drafts_from_verified_facts_and_falls_back(self):
         with (
             TemporaryDirectory() as directory,
-            patch("banking.retrieval.chromadb.PersistentClient",
-                  side_effect=lambda path, settings: chromadb.EphemeralClient(settings=settings)),
             patch("banking.agent.classify", return_value=("annual", "local_model", {"input_tokens": 5})),
             patch("banking.agent.draft_grounded_answer") as draft,
             patch("banking.agent.verify_grounded_answer", return_value=(
@@ -225,8 +214,6 @@ class ApiTest(unittest.TestCase):
     def test_service_writes_require_a_request_or_report(self):
         with (
             TemporaryDirectory() as directory,
-            patch("banking.retrieval.chromadb.PersistentClient",
-                  side_effect=lambda path, settings: chromadb.EphemeralClient(settings=settings)),
         ):
             runtime = DemoRuntime(Path(directory), "concept", model=None, delay=0)
             agent = runtime.agent("normal")
@@ -277,8 +264,6 @@ class ApiTest(unittest.TestCase):
     def test_customer_mismatch_stops_before_account_lookup(self):
         with (
             TemporaryDirectory() as directory,
-            patch("banking.retrieval.chromadb.PersistentClient",
-                  side_effect=lambda path, settings: chromadb.EphemeralClient(settings=settings)),
         ):
             runtime = DemoRuntime(Path(directory), "concept", model=None, delay=0)
             agent = runtime.agent("timeout")
@@ -299,8 +284,6 @@ class ApiTest(unittest.TestCase):
     def test_chat_contract_and_idempotent_retry(self):
         with (
             TemporaryDirectory() as directory,
-            patch("banking.retrieval.chromadb.PersistentClient",
-                  side_effect=lambda path, settings: chromadb.EphemeralClient(settings=settings)),
         ):
             runtime = DemoRuntime(Path(directory), "concept", model=None, delay=0)
             client = TestClient(create_app(runtime=runtime, static_dir=None))
@@ -455,8 +438,6 @@ class ApiTest(unittest.TestCase):
     def test_history_survives_restart_and_is_scoped_to_customer(self):
         with (
             TemporaryDirectory() as directory,
-            patch("banking.retrieval.chromadb.PersistentClient",
-                  side_effect=lambda path, settings: chromadb.EphemeralClient(settings=settings)),
         ):
             def new_client():
                 runtime = DemoRuntime(Path(directory), "concept", model=None, delay=0)
@@ -528,8 +509,6 @@ class ApiTest(unittest.TestCase):
     def test_changed_policy_drives_status_decisions_and_receipts(self):
         with (
             TemporaryDirectory() as directory,
-            patch("banking.retrieval.chromadb.PersistentClient",
-                  side_effect=lambda path, settings: chromadb.EphemeralClient(settings=settings)),
         ):
             runtime = DemoRuntime(Path(directory), "concept", model=None, delay=0)
             agent = runtime.agent("normal")
@@ -576,8 +555,6 @@ class ApiTest(unittest.TestCase):
     def test_foreign_markup_uses_the_cited_policy_value(self):
         with (
             TemporaryDirectory() as directory,
-            patch("banking.retrieval.chromadb.PersistentClient",
-                  side_effect=lambda path, settings: chromadb.EphemeralClient(settings=settings)),
         ):
             runtime = DemoRuntime(Path(directory), "concept", model=None, delay=0)
             agent = runtime.agent("normal")

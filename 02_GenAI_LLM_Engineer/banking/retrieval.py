@@ -1,11 +1,9 @@
-import hashlib
 import re
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
-import chromadb
-from chromadb.config import Settings
+import numpy as np
 from rank_bm25 import BM25Okapi
 
 from .tools import DATA
@@ -78,10 +76,8 @@ class Index:
         self.passages = {}
         self.rejected = []
         documents = []
-        fingerprint = hashlib.sha256(f"v2:{embedding_mode}:{CONCEPTS}".encode())
         for path in sorted((DATA / "policy_corpus").glob("*.md")):
             raw = path.read_text(encoding="utf-8")
-            fingerprint.update(raw.encode())
             heading, metadata, body = raw.split("\n", 2)
             doc, version, *_ = metadata.split(" | ")
             doc = doc.removeprefix("Document ID: ")
@@ -103,38 +99,40 @@ class Index:
         self.lexical = BM25Okapi([terms(document) for document in documents])
         if self.disabled:
             return
-        settings = Settings(anonymized_telemetry=False)
-        client = chromadb.PersistentClient(path=str(directory), settings=settings) if directory else (
-            chromadb.EphemeralClient(settings=settings)
-        )
-        self.collection = client.get_or_create_collection(
-            f"bank_policies_{fingerprint.hexdigest()[:16]}",
-            configuration={"hnsw": {"space": "cosine"}},
-            embedding_function=None,
-        )
-        self.embedder = None
-        if embedding_mode == "minilm":
-            from chromadb.utils.embedding_functions import ONNXMiniLM_L6_V2
-            self.embedder = ONNXMiniLM_L6_V2()
-            if directory:
-                self.embedder.DOWNLOAD_PATH = Path(directory).parent / "embedding-model" / self.embedder.MODEL_NAME
-        elif embedding_mode != "concept":
+        if embedding_mode not in {"minilm", "concept"}:
             raise ValueError(f"Unknown embedding mode: {embedding_mode}")
-        if self.collection.count() != len(self.sources):
-            self.collection.upsert(
-                ids=list(self.sources),
-                documents=[passage.text for passage in self.passages.values()],
-                embeddings=self.embed(documents),
-                metadatas=[
-                    {"document_id": p.document_id, "version": p.version, "section": p.section}
-                    for p in self.passages.values()
-                ],
-            )
+        if embedding_mode == "minilm":
+            from huggingface_hub import hf_hub_download
+            from onnxruntime import InferenceSession
+            from tokenizers import Tokenizer
+
+            def model_file(name):
+                return hf_hub_download(
+                    "sentence-transformers/all-MiniLM-L6-v2", name,
+                    revision="1110a243fdf4706b3f48f1d95db1a4f5529b4d41",
+                )
+
+            self.tokenizer = Tokenizer.from_file(model_file("tokenizer.json"))
+            self.tokenizer.enable_truncation(max_length=256)
+            self.tokenizer.enable_padding()
+            self.session = InferenceSession(model_file("onnx/model.onnx"), providers=["CPUExecutionProvider"])
+        self.vectors = self.embed(documents)
 
     def embed(self, documents):
-        if self.embedder is not None:
-            return self.embedder(documents)
-        return [concept_vector(document) for document in documents]
+        if self.embedding_mode == "concept":
+            vectors = np.asarray([concept_vector(doc) for doc in documents], dtype=np.float32)
+        else:
+            encoded = self.tokenizer.encode_batch(documents)
+            inputs = {
+                "input_ids": np.asarray([item.ids for item in encoded], dtype=np.int64),
+                "attention_mask": np.asarray([item.attention_mask for item in encoded], dtype=np.int64),
+                "token_type_ids": np.asarray([item.type_ids for item in encoded], dtype=np.int64),
+            }
+            hidden = self.session.run(None, inputs)[0]
+            mask = inputs["attention_mask"][:, :, None].astype(np.float32)
+            vectors = (hidden * mask).sum(axis=1) / mask.sum(axis=1).clip(min=1)
+        norms = np.linalg.norm(vectors, axis=1, keepdims=True)
+        return vectors / norms.clip(min=1e-12)
 
     @lru_cache(maxsize=256)
     def rankings(self, query):
@@ -143,13 +141,9 @@ class Index:
         scores = self.lexical.get_scores(terms(query))
         lexical = tuple(source for score, source in sorted(zip(scores, self.sources), reverse=True)
                         if score > 0)[:16]
-        vector = self.embed([query])
-        semantic = ()
-        if any(vector[0]):
-            result = self.collection.query(query_embeddings=vector, n_results=min(16, len(self.sources)),
-                                           include=["distances"])
-            semantic = tuple(source for source, distance in zip(result["ids"][0], result["distances"][0])
-                             if distance < 0.9999)
+        similarities = self.vectors @ self.embed([query])[0]
+        semantic = tuple(self.sources[i] for i in np.argsort(-similarities, kind="stable")
+                         if similarities[i] > 0.0001)[:16]
         fused = {}
         for ranking in (lexical, semantic):
             for rank, source in enumerate(ranking, 1):

@@ -1,0 +1,14 @@
+version: 2
+updates:
+  - package-ecosystem: "pip"
+    directory: "/02_GenAI_LLM_Engineer"
+    schedule:
+      interval: "weekly"
+  - package-ecosystem: "npm"
+    directory: "/02_GenAI_LLM_Engineer/frontend"
+    schedule:
+      interval: "weekly"
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"

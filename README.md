@@ -4,6 +4,17 @@ A React banking assistant that answers questions using supplied policy and synth
 
 [Watch the narrated demo and architecture walkthrough (MP4)](Card-Service-Desk-Demo.mp4)
 
+## Search benchmarks
+
+Both modes use the same 39 synthetic cases without a hosted language model. The top-five retrieval checks cover 26 cases.
+
+| Search mode | Cases passed | Expected documents found | Cited passages found |
+| --- | ---: | ---: | ---: |
+| Concept vectors | 38/39 (97.4%) | 22/28 | 24/38 |
+| MiniLM | 38/39 (97.4%) | 21/28 | 21/38 |
+
+Both modes asked for clarification on NEW-27 instead of opening two service requests. These results describe this test set only. The reports linked below predate the switch to in-memory cosine search.
+
 ## Architecture
 
 ```mermaid
@@ -47,6 +58,17 @@ flowchart LR
 - **Retrieval checks.** Short follow-ups can use the most relevant recent turn to resolve references. The evaluation reports expected document coverage and exact cited-passage overlap in the top five separately from answer accuracy.
 - **Observability.** The UI shows retrieval, tools, and failures. Local reports include prompt version, latency, and tokens. A two-turn Qwen2.5 1.5B Ollama demo records model use and simulated fallback. With local weights, provider fees are zero and compute is separate. [Model and cost report](02_GenAI_LLM_Engineer/reports/model-demo.json)
 - **Scaling.** Cache retrieval per index version. A local 12-request check compares one and four workers. At 100× corpus size, apply tenant filters before ranking, isolate cache keys, and bound concurrency. [Concurrency report](02_GenAI_LLM_Engineer/reports/concurrency.json)
+
+## Search benchmarks
+
+Both modes use the same 39 synthetic cases without a hosted language model. The top-five retrieval checks cover 26 cases.
+
+| Search mode | Cases passed | Expected documents found | Cited passages found |
+| --- | ---: | ---: | ---: |
+| Concept vectors | 38/39 (97.4%) | 22/28 | 24/38 |
+| MiniLM | 38/39 (97.4%) | 21/28 | 21/38 |
+
+Both modes asked for clarification on NEW-27 instead of opening two service requests. These results describe this test set only. The reports linked below predate the switch to in-memory cosine search.
 
 ## Architecture trade-offs
 

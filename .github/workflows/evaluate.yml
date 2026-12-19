@@ -13,7 +13,7 @@ jobs:
         working-directory: 02_GenAI_LLM_Engineer
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
           cache: pip

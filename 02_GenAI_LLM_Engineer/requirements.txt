@@ -2,7 +2,7 @@ numpy>=2.2,<3
 onnxruntime==1.32.0
 tokenizers==0.22.2
 huggingface-hub==1.33.0
-fastapi==0.165.0
+fastapi==0.168.1
 langgraph==1.2.24
 openai==2.54.0
 python-dotenv==1.2.4
